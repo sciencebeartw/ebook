@@ -84,6 +84,12 @@
      if(generation!==epoch)return;
      if(result.status==='done'){
       markReviewed(item.questionId,slot,result.conclusion);
+      if(result.score){
+       const current=content.result;
+       const {scoredSlots,outcome,...totals}=result.score;
+       content.result={...current,...totals,results:current.results.map(row=>row.questionId===item.questionId?{...row,scoredSlots,outcome}:row)};
+       showScore(content.result);
+      }
       status.textContent=({equivalent:'答案等義',different:'答案不同',uncertain:'需老師確認'}[result.conclusion]||'需老師確認')+'。'+result.explanation;
       button.textContent=label+' · 已複判';
       if(result.conclusion!=='equivalent' && !mock){
@@ -101,7 +107,11 @@
    };
   }
  }
- function showResult(result){$('actions').hidden=true;$('result').textContent='已完成作答。自動判分：'+result.earnedPoints+'／'+result.autoMaxPoints+(result.pending?'；另有 '+result.pending+' 題請自行對照解答。':'。')+'\n請核對答案，並在題本上訂正。';
+ function showScore(result){
+  const pending=result.pending?(result.gradingVersion?'；'+result.pending+' 題待複核，分數可能更新':'；另有 '+result.pending+' 題請自行對照解答'):'';
+  $('result').textContent='已完成作答。'+(result.gradingVersion&&result.pending?'暫計分數':'得分')+'：'+result.earnedPoints+'／'+result.autoMaxPoints+pending+'。\n請核對答案，並在題本上訂正。';
+ }
+ function showResult(result){$('actions').hidden=true;showScore(result);
   const articles=new Map(Array.from($('questions').children,article=>[article.dataset.id,article]));
   const markReviewed=GiftedLibraryResultGrid.render($('resultGrid'),content.questions,result,content.answers,id=>{
    const article=articles.get(id);
@@ -109,7 +119,7 @@
    article.scrollIntoView({block:'start'});
   });
   const byId=new Map(content.questions.map(q=>[q.id,q]));
-  const outcomes={correct:'答對',wrong:'答錯',blank:'未作答',pending:'請自行核對'};
+  const outcomes={correct:'答對',wrong:'答錯',blank:'未作答',pending:result.gradingVersion?'待複核':'請自行核對'};
   for(const item of result.results){
    const q=byId.get(item.questionId);
    if(!q)continue;

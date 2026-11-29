@@ -44,7 +44,7 @@
     }
     return line;
   }
-  function manualCells(q,item,raw){
+  function manualCells(q,item,raw,graded){
     const shape=q.answerInputs,refs=item.referencePositions;
     const values=inputs.submittedValues(q,raw);
     const lines=[];
@@ -59,7 +59,8 @@
     const fallback=()=>{
       const original=typeof raw==='string'&&raw.startsWith('slots-v1:')
         ? values?.map((v,i)=>v===true?shape.labels[i]:typeof v==='string'?v:'').filter(Boolean).join('、')||'原答格式無法逐格辨識' : raw;
-      row('',answerLine(blank?'blank':'pending',original,inputs.reference(q,item)||item.expected));
+      const state=graded?item.outcome:blank?'blank':'pending';
+      row('',answerLine(state,original,inputs.reference(q,item)||item.expected));
     };
     if(!values||!Array.isArray(refs))fallback();
     else if(shape.mode==='checks'){
@@ -75,7 +76,7 @@
           i=end;
         }else{
           const original=values[i],reference=refs[i];
-          const state=window.GiftedLibraryFillState(original,typeof reference==='string'?reference:'',q.id,shape.labels[i]);
+          const state=item.scoredSlots?.[i]||window.GiftedLibraryFillState(original,typeof reference==='string'?reference:'',q.id,shape.labels[i]);
           const line=answerLine(state,original,reference);
           row(shape.labels[i],line);
           slots.set(i,{line,original,reference});
@@ -107,8 +108,9 @@
       const raw=item.answer!==undefined?item.answer:answers?.[q.id];
       if(q.type==='manual'){
         button.classList.add('manual-cell');
-        const {lines,slots}=manualCells(q,item,raw);
+        const {lines,slots}=manualCells(q,item,raw,Boolean(result.gradingVersion));
         button.append(...lines);
+        if(result.gradingVersion)button.dataset.state=item.outcome;
         fillSlots.set(q.id,slots);
       }else{
         const ref=item.acceptedAnswers?.length?choiceText(q,item.acceptedAnswers,' 或 '):choiceText(q,item.correctAnswers);
