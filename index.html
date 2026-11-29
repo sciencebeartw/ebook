@@ -11245,6 +11245,18 @@ async function sendProductionStudentReport(action,payload,send) {
             return (key === "note" ? options.links || {} : options.homework || {})[key + "Color"] || "";
         }
 
+        function getDailyPostFillGridPdfUrl(post, className) {
+            if (BEAR_SUBJECT !== "/science" || !/^(?:\d{3})?小六資優自然/.test(className)) return "";
+            var value = getDailyPostDisplayOptions(post).homework?.fillGridPdfUrl;
+            if (typeof value !== "string" || !/^https:\/\/[^\s<>"]+$/i.test(value) || value.length > 2048) return "";
+            try {
+                var url = new URL(value);
+                return !url.username && !url.password ? value : "";
+            } catch (_) {
+                return "";
+            }
+        }
+
         function getDailyPostHomeworkCustomLabel(post, slotKey) {
             var homework = getDailyPostDisplayOptions(post).homework || {};
             return (homework[slotKey + "CustomLabel"] || "").toString().trim().slice(0, 24);
@@ -12208,7 +12220,9 @@ async function sendProductionStudentReport(action,payload,send) {
                 var homeworkItems = getPostHomeworkItems(post);
                 var holidayHtml = HolidayPracticeApp.render(post);
                 var hasRegularHomeworkTwo = homeworkItems.some(function(item) { return item.key === "hw2"; });
-                if ((holidayHtml || libraryButtons) && !hasRegularHomeworkTwo) {
+                var postSourceClassName = getStudentActionPostSourceClassName(post, gData && gData.className);
+                var fillGridPdfUrl = getDailyPostFillGridPdfUrl(post, postSourceClassName);
+                if (fillGridPdfUrl || (holidayHtml && !hasRegularHomeworkTwo)) {
                     homeworkItems.forEach(function(item) { if (item.key === "hw1") item.label = "今日作業一"; });
                 }
                 function getPostExamTypes(text) {
@@ -12393,7 +12407,7 @@ async function sendProductionStudentReport(action,payload,send) {
                     var pendingExamPaperAttr = kind === 'quiz'
                         ? buildPendingExamAnchorAttrs('data-pending-exam-paper-anchor', f.pendingExamPaper)
                         : "";
-                    var pendingHomeworkAttr = kind === 'homework' ? " data-pending-homework-anchor='1'" : "";
+                    var pendingHomeworkAttr = kind === 'homework' && !f.fillGrid ? " data-pending-homework-anchor='1'" : "";
                     var labelHtml = f.hideLabel ? "" : "<div class='info-label'>" + f.label + "</div>";
                     return "<section class='info-block info-kind-" + kind + "'" + pendingExamPaperAttr + pendingHomeworkAttr + (f.libraryOnly ? " data-gl-homework-only" : "") + ">" + labelHtml + noteHtml + "<div class='info-content'>" + parseBtn(f.val || "", f.linkMode || "auto", f.customLabel || "", f.linkPrefix || "", f.color || "") + (f.extra || "") + "</div></section>";
                 }
@@ -12424,22 +12438,30 @@ async function sendProductionStudentReport(action,payload,send) {
                     var examLabel = types.length === 1 ? types[0] : "本次考卷";
                     return "<div class='quiz-answer-note'>" + examLabel + "會於課堂直接訂正與對答；缺席同學請依影片連結自行補看，不另提供答案。</div>";
                 }
-                var libraryButtons = window.GiftedLibraryEbook?.buttons(post, getStudentActionPostSourceClassName(post, gData && gData.className), isDashboardDraftPreviewMode, ebookGodSessionInfo && !isStudentPreviewMode ? "" : gData?.studentName) || "";
+                var libraryButtons = window.GiftedLibraryEbook?.buttons(post, postSourceClassName, isDashboardDraftPreviewMode, ebookGodSessionInfo && !isStudentPreviewMode ? "" : gData?.studentName) || "";
+                var fillGridField = fillGridPdfUrl ? {
+                    label: "今日作業二",
+                    fillGrid: true,
+                    extra: renderParsedLink("課本填格格 PDF", fillGridPdfUrl, "btn-supplement-tag post-button-slate", SVG.clip)
+                } : null;
                 var fields = [{ label: "今日課程進度", val: post.progress }].concat(buildPostQuizFields(post));
                 homeworkItems.forEach(function(item, hwIdx) {
+                    if (item.key === "hw2" && fillGridField) fields.push(fillGridField);
                     var homeworkNoteMode = getDailyPostHomeworkNoteMode(post);
                     var extra = homeworkNoteMode === "show" && hwIdx !== homeworkItems.length - 1 ? "" : buildHomeworkUploadNote(post, item.val);
                     extra = buildNativeHomeworkPostBadge(post, item.key) + extra;
                     if (item.key === "hw1") extra = renderGiftedHomeworkDraftPreview(post) + extra;
                     if (item.key === "hw2") extra += libraryButtons + holidayHtml;
                     if (hwIdx === homeworkItems.length - 1) extra += buildHomeworkDoneButton(post);
-                    fields.push({ label: item.label, val: item.val, extra: extra, linkMode: getDailyPostHomeworkLinkMode(post, item.key), customLabel: getDailyPostHomeworkCustomLabel(post, item.key), color: getDailyPostLinkColor(post, item.key) });
+                    var label = item.key === "hw2" && fillGridField ? "今日作業三" : item.label;
+                    fields.push({ label: label, val: item.val, extra: extra, linkMode: getDailyPostHomeworkLinkMode(post, item.key), customLabel: getDailyPostHomeworkCustomLabel(post, item.key), color: getDailyPostLinkColor(post, item.key) });
                 });
+                if (fillGridField && !hasRegularHomeworkTwo) fields.push(fillGridField);
                 // 假期練習卷有自己的完成／開答案流程，不能依賴一般作業二存在。
                 // 沒有一般作業二時，將它獨立成一個作業欄位；兩者皆空時就是唯一的「今日作業」。
                 if ((holidayHtml || libraryButtons) && !hasRegularHomeworkTwo) {
                     fields.push({
-                        label: homeworkItems.length ? "今日作業二" : "今日作業",
+                        label: fillGridField ? "今日作業三" : (homeworkItems.length ? "今日作業二" : "今日作業"),
                         val: "",
                         extra: libraryButtons + holidayHtml,
                         libraryOnly: !holidayHtml && libraryButtons.includes('class="gl-calendar-post"'),
