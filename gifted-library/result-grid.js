@@ -13,7 +13,7 @@
       const index=q.options.findIndex(o=>o.id===id);
       if(index<0)return null;
       if(q.section==='tf'||(q.options.length===2&&q.options[0].text.startsWith('○')))return q.options[index].text.charAt(0);
-      return GiftedTypedQuestion.choiceLabel(q,q.options[index],index).replace(/\.$/,'');
+      return GiftedTypedQuestion.choiceLabel(q,q.options[index],index);
     });
     return labels.includes(null)?'':labels.join(separator);
   }
@@ -114,6 +114,7 @@
         const ref=item.acceptedAnswers?.length?choiceText(q,item.acceptedAnswers,' 或 '):choiceText(q,item.correctAnswers);
         const original=choiceText(q,raw);
         const line=answerLine(item.outcome,original||(item.outcome==='blank'?'留白':'原答未提供'),ref||item.expected);
+        if(item.answerKeyUpdated)line.append(el('small','依修訂答案可給分，原成績保留'));
         button.dataset.state=item.outcome;
         button.append(line);
         button.setAttribute('aria-label',[title,({correct:'答對',wrong:'答錯',blank:'未作答',pending:'待核對'})[item.outcome],line.textContent].filter(Boolean).join('，'));

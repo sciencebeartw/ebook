@@ -117,7 +117,8 @@
    const answer=item.acceptedAnswers?.length?item.expected:GiftedTypedQuestion.answerText(q,item.correctAnswers||[]);
    detail.hidden=false;
    detail.dataset.outcome=item.outcome;
-   detail.textContent=(outcomes[item.outcome]||'尚無判定')+'\n參考答案：'+(inputs.reference(q,item)||answer||item.expected||'請參考題本解答');
+   const outcome=item.answerKeyUpdated?'原判答錯，依修訂答案可給分，原成績保留':outcomes[item.outcome]||'尚無判定';
+   detail.textContent=outcome+'\n參考答案：'+(inputs.reference(q,item)||answer||item.expected||'請參考題本解答');
    appendFillReviews(detail,item,markReviewed,q);
   }
   $('questionResults').hidden=false;
