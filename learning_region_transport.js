@@ -39,8 +39,9 @@ function mayUseLegacy(entry, input) {
         (entry === 'runEbookGasAdminAction' && input.action === 'fastWriteGradeViewV1' && input.data?.firebaseOnly !== true);
 }
 
-function createCallable(app, entry, options, original = app.functions().httpsCallable(entry, options)) {
-    if (!Object.hasOwn(entries, entry)) return original;
+function createCallable(app, entry, options, original) {
+    if (!Object.hasOwn(entries, entry)) return original || app.functions().httpsCallable(entry, options);
+    original = original || app.functions('asia-southeast1').httpsCallable(entry, options);
     const nearby = app.functions('asia-southeast1').httpsCallable(entries[entry].target, options);
     return async input => {
         if (!targetFor(entry, input)) return original(input);

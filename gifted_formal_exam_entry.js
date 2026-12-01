@@ -1,7 +1,7 @@
 (function(root) {
   'use strict';
   let session, dialog, frame, opener, unsubscribe;
-  const studentActionUrl = 'https://us-central1-sciencebear-admin.cloudfunctions.net/runEbookStudentAction';
+  const studentActionUrl = 'https://asia-southeast1-sciencebear-admin.cloudfunctions.net/runEbookStudentAction';
   const retryTransportCodes = new Set(['functions/internal', 'functions/unavailable', 'functions/deadline-exceeded', 'functions/unauthenticated']);
   const accessMessages = {
     'functions/unauthenticated':'登入狀態已失效。請在聯絡簿登出，再登入聯絡簿。',

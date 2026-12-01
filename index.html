@@ -5000,8 +5000,8 @@ html { background: #f3faf6; } #splash-status { margin: 22px 0 0; color: #315c44;
   <link rel="stylesheet" href="ebook_resources.css?v=20261003_resources_mobile_type_v6">
   <link rel="stylesheet" href="ebook_push.css?v=20261015-preview1">
     <script src="fastwrite_config.js?v=20261029_math_feedback_enabled_v1"></script>
-    <script src="learning_region_transport.js?v=20261122-learning-region"></script>
-    <script src="feedback_region_transport.js?v=20261122-learning-region"></script>
+    <script src="learning_region_transport.js?v=20261201-region"></script>
+    <script src="feedback_region_transport.js?v=20261201-region"></script>
     <script src="fastwrite_production_transport.js?v=20261122-feedback-speed"></script>
     <script src="feedback_revision_ui.js?v=20261122-firebase-first"></script>
     <script src="ebook_teacher_feedback_actions.js?v=20261122-feedback-speed"></script>
@@ -5139,7 +5139,7 @@ html { background: #f3faf6; } #splash-status { margin: 22px 0 0; color: #315c44;
       : firebase.initializeApp(firebaseConfig, ebookFirebaseAppName);
     const db = ebookFirebaseApp.database();
     const ebookAuth = ebookFirebaseApp.auth();
-    const ebookFunctions = ebookFirebaseApp.functions();
+    const ebookFunctions = ebookFirebaseApp.functions('asia-southeast1');
     const ebookRegionalFunctions = ebookFirebaseApp.functions('asia-southeast1');
     const ebookStorage = ebookFirebaseApp.storage();
     EbookSurveyAttachments.configure({storage:function(){return ebookStorage;}});
@@ -16737,7 +16737,7 @@ function renderProductionGodStickerReceipt(anchor){
             restoreRememberedStudentLogin();
         });
     </script>
-</div><link rel="stylesheet" href="gifted_library_entry.css?v=20261119-calendar"><script src="gifted_library_policy.js?v=20261122-weekly-post"></script><script src="gifted_library_entry.js?v=20261128-fill-appeals"></script><link rel="stylesheet" href="gifted_formal_exam_entry.css?v=20261118-ai-fill"><script src="gifted_formal_exam_entry.js?v=20261120-published-fill"></script><script src="gifted_release_config.js?v=20261009-v25"></script>
+</div><link rel="stylesheet" href="gifted_library_entry.css?v=20261119-calendar"><script src="gifted_library_policy.js?v=20261122-weekly-post"></script><script src="gifted_library_entry.js?v=20261128-fill-appeals"></script><link rel="stylesheet" href="gifted_formal_exam_entry.css?v=20261118-ai-fill"><script src="gifted_formal_exam_entry.js?v=20261201-region"></script><script src="gifted_release_config.js?v=20261009-v25"></script>
 <script src="gifted_homework_status.js?v=20261118_grade_status"></script><script src="gifted_entry.js?v=20261122-inline-first-image"></script>
 </body>
 

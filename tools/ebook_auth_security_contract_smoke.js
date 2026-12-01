@@ -113,7 +113,7 @@ checkIncludes(html, "const ebookFirebaseAppName = 'ebook-' + ebookSubjectParam;"
 checkIncludes(html, 'firebase.app(ebookFirebaseAppName)', 'existing subject-scoped named eBook app must be reused');
 checkIncludes(html, 'const db = ebookFirebaseApp.database();', 'RTDB must come from the named app');
 checkIncludes(html, 'const ebookAuth = ebookFirebaseApp.auth();', 'Auth must come from the named app');
-checkIncludes(html, 'const ebookFunctions = ebookFirebaseApp.functions();', 'Functions must come from the named app');
+checkIncludes(html, "const ebookFunctions = ebookFirebaseApp.functions('asia-southeast1');", 'Functions must come from the named app');
 checkIncludes(html, 'const ebookStorage = ebookFirebaseApp.storage();', 'Storage must come from the named app');
 check(!/firebase\.(?:database|functions|storage)\(\)/.test(html), 'eBook must not silently use default Firebase database/functions/storage instances');
 check(!localFirebaseConfig.database && !localFirebaseConfig.storage, 'eBook repo must not expose legacy RTDB/Storage deployment targets');
