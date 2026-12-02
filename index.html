@@ -7685,10 +7685,13 @@ async function sendProductionStudentReport(action,payload,send) {
                     自動掃描未交作業與請假未補考名單，支援一鍵推播 LINE 提醒。
                 </div>
                 <div style="display:flex; gap:8px; margin-bottom:8px;">
-                    <select id="missingHWClassSelect" style="flex:1; padding:8px; border:1px solid #cbd5e1; border-radius:6px; font-size:1rem; background:#fff;">
+                    <select id="missingHWClassSelect" onchange="updateHomeworkDispatchLink()" style="flex:1; padding:8px; border:1px solid #cbd5e1; border-radius:6px; font-size:1rem; background:#fff;">
                         <option value="all">全校掃描 (需較長時間)</option>
                     </select>
                 </div>
+                <p id="homeworkDispatchLink" hidden>
+                    請到 <a href="https://www.sciencebear.com.tw/bear-admin-dashboard/#/ebook" target="_blank" rel="noopener">Dashboard「作業回報與催繳」</a>重新核對班級與收件人，再送出提醒。
+                </p>
                 <div style="display:flex; gap:8px; margin-bottom:8px; flex-wrap:wrap;">
                     <select id="missingHWRangeMode" onchange="toggleMissingHWDateRange()" style="flex:1; min-width:180px; padding:8px; border:1px solid #cbd5e1; border-radius:6px; font-size:1rem; background:#fff;">
                         <option value="latest2" selected>最近 2 次作業</option>
@@ -16651,6 +16654,7 @@ function renderProductionGodStickerReceipt(anchor){
             listDiv.innerHTML = html;
             sendBtn.style.display = 'block';
             msgArea.style.display = 'block';
+            updateHomeworkDispatchLink();
         }
 
         window.toggleMissingHWSelectAll = function() {
@@ -16660,7 +16664,26 @@ function renderProductionGodStickerReceipt(anchor){
             });
         };
 
+        function usesDashboardHomeworkDispatch() {
+            const selected = document.getElementById('missingHWClassSelect').value;
+            const subject = BEAR_SUBJECT.replace(/^\//, '');
+            if (selected && selected !== 'all') return Boolean(ClassSessionPlan.policy(subject, selected));
+            const rows = window.currentMissingHWList || [];
+            return rows.some(row => ClassSessionPlan.policy(subject, row.sheet));
+        }
+
+        window.updateHomeworkDispatchLink = function() {
+            const useDashboard = usesDashboardHomeworkDispatch();
+            document.getElementById('homeworkDispatchLink').hidden = !useDashboard;
+            if (useDashboard) {
+                document.getElementById('btnSendMissingHW').style.display = 'none';
+                document.getElementById('missingHWMessageArea').style.display = 'none';
+            }
+            return useDashboard;
+        };
+
         window.sendMissingHomeworkNotify = async function() {
+            if (updateHomeworkDispatchLink()) return;
             var chks = document.querySelectorAll('.missing-hw-chk:checked');
             if (chks.length === 0) {
                 swalAlert("⚠️ 請至少勾選一位學生");
