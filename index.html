@@ -12165,7 +12165,10 @@ async function sendProductionStudentReport(action,payload,send) {
                 }).sort(function(a, b) { return new Date(a.time) - new Date(b.time); });
             }
             if (!posts || posts.length === 0) { container.innerHTML = "<div style='text-align:center; padding:30px; color:#999;'>目前沒有聯絡簿資料</div>"; return; } var stickerPosts = posts.filter(function(p) {
-                var name = p.storedClassName || p.className || gData.className, policy = ClassSessionPlan.policy(ebookSubjectParam, name);
+                var name = p.storedClassName || p.className || gData.className;
+                // 課表使用完整班名。學生身分、已核對的調課及貼文仍取原班鍵。
+                var policyClassName = ebookSubjectParam === "math" && name === "115數學超前" ? "115國一數學超前班" : name;
+                var policy = ClassSessionPlan.policy(ebookSubjectParam, policyClassName);
                 var plan = ((gData.pendingPolicy || {}).sessionPlansByClass || {})[safeKey(name)] || {};
                 return ClassSessionPlan.isActualPost(policy, p, plan, Date.now());
             }); var latestStickerPostDate = stickerPosts[0] && stickerPosts[0].date; var latestPostDate = posts[0] && posts[0].date; var html = ""; posts.forEach(function (post) {
