@@ -3,6 +3,26 @@
  function ready(){return typeof getProductionMessageBridge==='function'&&typeof ebookFirebaseApp!=='undefined'&&typeof gData!=='undefined'&&!!gData;}
  function currentIdentity(){if(!ready())return '';return [ebookFirebaseApp.auth().currentUser?.uid||'',typeof ebookGodSessionId==='undefined'?'':ebookGodSessionId,gData.className||'',gData.foundUserKey||''].join('|');}
  function status(message){const host=document.getElementById('tab-content-0');if(!host)return;let el=document.getElementById('fastWriteMessageReadStatus');if(!el){el=document.createElement('p');el.id='fastWriteMessageReadStatus';el.setAttribute('role','status');host.prepend(el);}el.textContent=message;}
+ const heldWatches = new Map();
+ function markCard(card,message,retry) {
+  if (!card?.isConnected) return;
+  let panel=card.querySelector('.fastwrite-watch-status');
+  if (!message) { if(panel)panel.remove(); return; }
+  if (!panel) {
+   panel=document.createElement('div');panel.className='fastwrite-watch-status';
+   const host=card.querySelector('.feedback-section');if(!host)return;
+   host.appendChild(panel);
+  }
+  const label=document.createElement('span');label.setAttribute('role','status');label.textContent=message;
+  panel.replaceChildren(label);
+  if (retry) {
+   const button=document.createElement('button');button.type='button';button.textContent='重新讀取這堂留言';
+   button.addEventListener('click',retry);panel.appendChild(button);
+  }
+ }
+ function showHeldWatch(card,key,note) {
+  markCard(card,note,()=>{heldWatches.delete(key);markCard(card,'');reconcile();});
+ }
  function historyControls(t){
   const state=t.historyState(),card=t.card;if(!state||!card?.isConnected)return;
   let panel=card.querySelector('.fastwrite-history-controls');if(!panel){panel=document.createElement('div');panel.className='fastwrite-history-controls';card.querySelector('[id^="history-"]')?.insertAdjacentElement('afterend',panel);}
@@ -69,7 +89,7 @@
  async function reconcile(){
   if(!ready()){root.stopProductionMessageWatches();return;}
   const generation=++version,b=getProductionMessageBridge();if(!b||document.hidden){root.stopProductionMessageWatches();return;}
-  const current=currentIdentity();if(identity!==current){manager?.clear();b.clearRemote();targets.clear();identity=current;}
+  const current=currentIdentity();if(identity!==current){manager?.clear();b.clearRemote();targets.clear();heldWatches.clear();identity=current;}
   if(receiptsIdentity!==current){receiptsIdentity=current;
    // 每個登入畫面最多背景查八張既有收據，不等待 Sheet，也不阻擋送出。
    b.checkReceipts().then(rows=>{if(rows.length&&identity===current&&currentIdentity()===current)refreshHistory();}).catch(()=>{});
@@ -81,17 +101,29 @@
    const className=post.sourceClassName||post.storedClassName||post.className||gData.className;
    if(!b.accepts(BEAR_SUBJECT.replace(/^\//,''),className))continue;
    try{
-    const ids=getStudentKeysForClass(gData.studentKeysByClassKey,classKey,className===gData.className?gData.foundUserKey:'');if(ids.length!==1)throw Error('message-student-ambiguous');
-    const t=await b.watchTarget(isAdminMode?'god':'student',{subject:BEAR_SUBJECT.replace(/^\//,''),className,studentKey:ids[0],targetDate:productionMessageDate(date)});
-    if(generation!==version||identity!==currentIdentity())return;wanted.push(t.id);if(!targets.has(t.id))targets.set(t.id,t);targets.get(t.id).card=card;
-   }catch(_){status('部分留言來源尚未確認，請重新整理後確認。');}
+    const studentKey=productionEbookMessageStudentKey(classKey);
+    if(!studentKey||safeKey(className)!==classKey){
+     markCard(card,'這堂課的學生身分待核對，請聯絡老師確認班級。');continue;
+    }
+    const t=await b.watchTarget(isAdminMode?'god':'student',{subject:BEAR_SUBJECT.replace(/^\//,''),className,studentKey,targetDate:productionMessageDate(date)});
+    if(generation!==version||identity!==currentIdentity())return;
+    if(heldWatches.has(t.id)){showHeldWatch(card,t.id,heldWatches.get(t.id));continue;}
+    markCard(card,'');wanted.push(t.id);if(!targets.has(t.id))targets.set(t.id,t);targets.get(t.id).card=card;
+   }catch(_){if(generation===version)markCard(card,'這堂課的留言來源尚未確認，請重新整理後再試。');}
   }
   if(generation!==version)return;manager.keepOnly(wanted);for(const[id,t]of targets)if(!wanted.includes(id)){t.clear();targets.delete(id);}
   for(const id of wanted){const t=targets.get(id);historyControls(t);manager.open(id,{prefix:t.prefix,transport:t.transport,onValue:view=>{try{
    t.accept(view);refreshHistory();historyControls(t);
    // 首次進入與換段各讀一次前段；後續舊頁由使用者操作，避免下載完整歷史。
    latestHistory(t,view.segment);
-  }catch(_){manager.keepOnly(wanted.filter(x=>x!==id));t.clear();targets.delete(id);status('留言對應已改變，請重新登入後確認。');}},onState:(state)=>{if(state==='connected')status('');if(state==='blocked'||state==='legacy'){t.clear();targets.delete(id);refreshHistory();status(state==='legacy'?'已切回原留言來源。':'即時留言連線已停止，請重新登入或重新整理後確認。');}}});}
+  }catch(_){manager.keepOnly(wanted.filter(x=>x!==id));t.clear();targets.delete(id);status('留言對應已改變，請重新登入後確認。');}},onState:(state)=>{
+   if(state==='blocked'||state==='legacy'){
+    // 重繪留言會再觸發可見卡片檢查；保留該堂結果，由使用者或重新連線觸發重查。
+    const note=state==='legacy'?'這堂課沿用原留言來源。':'這堂課的即時留言尚未讀取，請重試或聯絡老師核對班級。';
+    heldWatches.set(id,note);while(heldWatches.size>32)heldWatches.delete(heldWatches.keys().next().value);
+    t.clear();targets.delete(id);showHeldWatch(t.card,id,note);refreshHistory();
+   }
+  }});}
  }
  root.syncProductionVisibleMessageWatches=function(){
   observer?.disconnect();visible.clear();if(!ready()||document.hidden||!getProductionMessageBridge()||isDashboardDraftPreviewMode){root.stopProductionMessageWatches();return;}
@@ -99,6 +131,6 @@
   document.querySelectorAll('#tab-content-0 .post-card-wrapper').forEach(n=>observer.observe(n));
  };
  document.addEventListener('visibilitychange',()=>{if(document.hidden)root.stopProductionMessageWatches();else root.syncProductionVisibleMessageWatches();});
- root.addEventListener('online',()=>{root.stopProductionMessageWatches();if(!document.hidden)root.syncProductionVisibleMessageWatches();});
+ root.addEventListener('online',()=>{heldWatches.clear();root.stopProductionMessageWatches();if(!document.hidden)root.syncProductionVisibleMessageWatches();});
  root.addEventListener('pagehide',()=>root.stopProductionMessageWatches());
 })(window);

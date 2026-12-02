@@ -12,7 +12,7 @@ function fixture(overrides={}){
  const session={success:true,firebaseCustomToken:'synthetic-token',firebaseAuthUid:'qa',subjectKey:'science',className:'QA班',studentKey:'qa',studentName:'測試學生',...overrides};
  const c={console:{warn(){}},ebookAuthSessionInfo:null,gData:null,ebookRememberedRestoreInProgress:false,ebookGodSessionId:'',isDashboardDraftPreviewMode:false,isAdminMode:false,isStudentPreviewMode:false,
   BEAR_SUBJECT:'science/',firebase:{auth:{Auth:{Persistence:{LOCAL:'local',NONE:'none'}}}},
-  ebookFunctions:{httpsCallable:name=>async data=>{requests.push({name,data});return {data:name==='runEbookSurveyStudentAction'?{surveys:[{id:'qa-survey'}]}:session};}},
+  ebookRegionalFunctions:{httpsCallable:name=>async data=>{requests.push({name,data});return {data:name==='runEbookSurveyStudentAction'?{surveys:[{id:'qa-survey'}]}:session};}},
   ebookAuth:{setPersistence:async()=>{},signInWithCustomToken:async()=>{},signOut:async()=>{}},
   executeFirebaseRead:async()=>({found:true}),loadEbookLoginPendingPolicy:async()=>({status:'ready'}),waitForInitialEbookAuthUser:async()=>({uid:'qa'}),showEbookParentLoginLoader(){},resetEbookSessionBootstrapLoader(){},shouldRevokeRememberedLoginForError:()=>false,
   document:{getElementById:()=>({style:{},innerText:''})},window:{EBOOK_SURVEYS_ENABLED:true,EbookSurveyParent:{mount:d=>mounted.push(d)}}};

@@ -5065,7 +5065,7 @@ html { background: #f3faf6; } #splash-status { margin: 22px 0 0; color: #315c44;
         .feedback-revision-history section div { white-space: pre-wrap; }
     </style>
     <script src="fastwrite_realtime.js?v=20261018"></script>
-    <script src="fastwrite_ebook_realtime.js?v=20261116_confirmed_reply"></script>
+    <script src="fastwrite_ebook_realtime.js?v=20261202_message_scope"></script>
     <style>.grade-preparing{min-height:180px;display:flex;align-items:center;justify-content:center;padding:24px 16px;box-sizing:border-box;color:#64748b;font-size:1rem;line-height:1.6;text-align:center;}</style>
     <script src="fastwrite_grade_reader.js?v=20261108_resilient"></script>
     <script src="fastwrite_grade_dom.js?v=20261108_resilient"></script>
@@ -5209,9 +5209,16 @@ function renderProductionMessageStatus(host) {
  var label=document.createElement('span');label.setAttribute('role','status');label.textContent=host.textContent;host.textContent='';host.appendChild(label);host.appendChild(button);
  button.addEventListener('click',async function(){button.disabled=true;try{var b=getProductionMessageBridge();await b.checkReceipts();var count=Object.keys(b.receipts()).length;label.textContent=count?'還有 '+count+' 則留言同步待確認，不必重送。':'留言同步已確認。';button.hidden=!count;button.style.display=count?'block':'none';}catch(_){label.textContent='尚未確認同步，已儲存的留言不必重送。';}finally{button.disabled=false;}});
 }
+function productionEbookMessageStudentKey(classKey, suppliedKey) {
+ var byClass = gData && gData.messageStudentKeysByClass;
+ var keys = byClass && Object.prototype.hasOwnProperty.call(byClass, classKey) ? byClass[classKey] : [];
+ if (gData && classKey === safeKey(gData.className) && !keys.length && gData.foundUserKey) keys = [gData.foundUserKey];
+ if (suppliedKey) return keys.includes(suppliedKey) ? suppliedKey : '';
+ return keys.length === 1 ? keys[0] : '';
+}
 function productionEbookMessageInput(payload) {
  var cls=payload.sourceClassName||payload.className||(gData&&gData.className)||'',student=payload.storedStudentKey||payload.studentKey||'';
- if(!student&&gData){var keys=getStudentKeysForClass(gData.studentKeysByClassKey,safeKey(cls),cls===gData.className?gData.foundUserKey:'');if(keys.length===1)student=keys[0];}
+ student=productionEbookMessageStudentKey(safeKey(cls),student);
  if(!student)throw Error('找不到這個班級的學生對應，請重新開啟學生畫面');
  return{subject:BEAR_SUBJECT.replace(/^\//,''),className:cls,studentKey:student,targetDate:productionMessageDate(payload.targetDate),content:payload.replyContent===undefined?payload.content:payload.replyContent,requestId:payload.clientRequestId,replyTo:payload.feedbackKey||payload.replyToFeedbackKey||''};
 }
@@ -5742,13 +5749,26 @@ async function sendProductionStudentReport(action,payload,send) {
             addStudentKeyForClass(studentKeysByClassKey, item.toClassKey, item.studentKey || studentKey);
             addStudentKeyForClass(studentKeysByClassKey, item.fromClassKey, item.sourceStudentKey || item.studentKey || studentKey);
         });
+        // 留言只使用登入班、已核對的換班鏈，以及本次登入已授權的同課程別名。
+        var messageStudentKeysByClass = {};
+        addStudentKeyForClass(messageStudentKeysByClass, currentClassKey, studentKey);
+        (promotionContext.edges || []).forEach(function(edge) {
+            addStudentKeyForClass(messageStudentKeysByClass, edge.toClassKey, edge.studentKey);
+            addStudentKeyForClass(messageStudentKeysByClass, edge.fromClassKey, edge.sourceStudentKey);
+        });
         var baseTrackedClassKeys = EbookLifecycleApp.getTrackedClassKeys(currentClassKey, chainResult, []);
         var sessionAllowedClassKeys = getEbookSessionAllowedClassKeySet();
+        var messageBaseKeys = Object.assign({}, messageStudentKeysByClass);
         var trackedClassKeys = [];
         baseTrackedClassKeys.forEach(function(baseClassKey) {
             getHomeworkDoneRelatedClassKeyCandidates(baseClassKey).forEach(function(candidateClassKey) {
                 if (candidateClassKey === baseClassKey || sessionAllowedClassKeys[candidateClassKey] === true) {
                     trackedClassKeys.push(candidateClassKey);
+                    if (candidateClassKey !== baseClassKey && !Object.prototype.hasOwnProperty.call(messageBaseKeys, candidateClassKey)) {
+                        (messageBaseKeys[baseClassKey] || []).forEach(function(scopedKey) {
+                            addStudentKeyForClass(messageStudentKeysByClass, candidateClassKey, scopedKey);
+                        });
+                    }
                     getStudentKeysForClass(studentKeysByClassKey, baseClassKey, studentKey).forEach(function(scopedStudentKey) {
                         addStudentKeyForClass(studentKeysByClassKey, candidateClassKey, scopedStudentKey);
                     });
@@ -5800,6 +5820,7 @@ async function sendProductionStudentReport(action,payload,send) {
             trackedClassKeys: trackedClassKeys,
             trackedGradeClassKeys: trackedGradeClassKeys,
             studentKeysByClassKey: studentKeysByClassKey,
+            messageStudentKeysByClass: messageStudentKeysByClass,
             enrollmentIndex: enrollmentIndex,
             enrollmentNodeMap: enrollmentNodeMap,
             classNameByKey: classNameByKey
@@ -6970,6 +6991,7 @@ async function sendProductionStudentReport(action,payload,send) {
             result.trackedClassKeys = lifecycle.trackedClassKeys;
             result.trackedGradeClassKeys = lifecycle.trackedGradeClassKeys;
             result.studentKeysByClassKey = lifecycle.studentKeysByClassKey;
+            result.messageStudentKeysByClass = lifecycle.messageStudentKeysByClass;
 
             // 身分與歷程範圍驗證完成後，同時讀取互不相依的資料；沿用原路徑與讀取次數。
             result.examCatalogEntriesByClassKey = {};
