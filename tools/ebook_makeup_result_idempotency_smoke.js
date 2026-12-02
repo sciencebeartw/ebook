@@ -37,16 +37,14 @@ assert(first.length <= 128, "stable request id must fit the GAS metadata limit")
 
 const submit = extractFunction(html, "submitMakeupResultReport");
 assert(submit.includes('createStableEbookRequestId("makeup_result"'), "makeup result submissions must use the stable idempotency key");
-assert(submit.includes("sourceClassName = resolveStudentActionSourceClassName(realDate)"), "makeup result submissions must validate the displayed post source class");
-assert(submit.includes("sourceClassName: sourceClassName"), "makeup result submissions must send the displayed post source class");
-assert(submit.includes('form.targetExamId || ""'), "stable makeup request IDs must include targetExamId when available");
-assert(submit.includes("currentExam.examId || currentExam.targetExamId"), "makeup result submissions must carry the current stable exam ID");
+assert(submit.includes("resolveStudentReportTarget(btn, realDate)"), "makeup submissions must resolve the bound form target");
+assert(submit.includes("form.targetExamId"), "retry identity must include the bound ExamID");
 assert(submit.includes("appendLocalScoreReportFeedback(form, res)"), "successful makeup result submission must immediately update local history and hide the form");
 assert(html.includes("class='god-direct-score-input'"), "God view direct score field must use its width-safe class");
 assert(html.includes("class='admin-btn btn-green god-direct-score-btn'"), "God view direct score button must not inherit full-width admin button sizing");
 assert(html.includes("grid-template-columns: minmax(140px, 1fr) auto"), "desktop score controls must reserve readable input width");
 const scoreSubmit = extractFunction(html, "submitScoreReport");
-assert(scoreSubmit.includes("form.targetExamId = normalizeEbookFeedbackExamId"), "absence score reports must submit the stable ExamID when the grade carries one");
+assert(scoreSubmit.includes("resolveStudentReportTarget(btn, realDate)"), "absence score reports must submit the stable ExamID when the grade carries one");
 const scoreHistoryLookup = extractFunction(html, "getLatestMakeupReportInfo");
 assert(scoreHistoryLookup.includes("examId === feedbackExamId"), "absence score history must prefer stable ExamID over mutable headers");
 assert(scoreHistoryLookup.includes("if (feedbackExamId) continue"), "a feedback with a different ExamID must not fall back to legacy matching");

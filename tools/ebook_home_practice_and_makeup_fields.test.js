@@ -25,6 +25,7 @@ function extract(name) {
   throw new Error(`Unterminated ${name}`);
 }
 const c = {
+  gData: { className: "測試班", studentName: "測試學生" },
   ClassSessionPlan: require("../class_session_plan"),
   FEEDBACK_TYPE_LABELS: { makeup: '缺考回報', legacyMakeup: '補考回報', holidayScore: '假期練習回報' },
   getMathAdvancedGuidanceStandard: () => null,
@@ -39,6 +40,7 @@ const c = {
 };
 vm.createContext(c);
 ['isHomePracticeScoreTitle', 'isHomeworkColumnTitle', 'isHomeworkMissingScore', 'getDisplayLogic',
+ 'getStudentReportExamId', 'getStudentReportGradeClass', 'buildStudentReportTargetAttrs',
  'getDailyPostExamLabel', 'getDailyPostExamTimePrefix', 'buildAbsenceScoreReportFormHtml',
  'splitPostMultiLinkValue', 'buildPostMakeupFields', 'getFeedbackOverrideNum',
  'getLatestMakeupReportInfo', 'isMakeupScoreReportType', 'isHolidayScoreReportType',

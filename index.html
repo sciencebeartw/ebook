@@ -11768,10 +11768,45 @@ async function sendProductionStudentReport(action,payload,send) {
             return logic && logic.effectiveNum !== null && logic.effectiveNum < exam.makeupThreshold;
         }
 
+        function getStudentReportExamId(exam) {
+            return normalizeEbookFeedbackExamId(exam.hasMappedTransferDisplayDate ? exam.storedExamId : (exam.storedExamId || exam.examId || exam.targetExamId));
+        }
+
+        function getStudentReportGradeClass(exam) {
+            return exam.storedClassName || exam.sourceClassName || exam.className || gData.className;
+        }
+
+        function buildStudentReportTargetAttrs(exam) {
+            return " data-report-exam-id='" + escapeHtmlAttr(getStudentReportExamId(exam)) +
+                "' data-report-class='" + escapeHtmlAttr(getStudentReportGradeClass(exam)) +
+                "' data-report-student='" + escapeHtmlAttr(gData.studentName) + "'";
+        }
+
+        function resolveStudentReportTarget(button, realDate) {
+            var bound = button && button.dataset;
+            var examId = normalizeEbookFeedbackExamId(bound && bound.reportExamId);
+            var sourceClassName = resolveStudentActionSourceClassName(realDate);
+            if (!examId || !bound.reportStudent || bound.reportStudent !== gData.studentName ||
+                    !bound.reportClass || bound.reportClass !== sourceClassName) {
+                throw new Error("無法確認這張卷的回報對象。請先記下輸入值，重新開啟聯絡簿後再回報。");
+            }
+            var classGrades = (gData.grades || []).filter(function(grade) {
+                return grade && getStudentReportGradeClass(grade) === sourceClassName;
+            });
+            var matches = classGrades.filter(function(grade) { return getStudentReportExamId(grade) === examId; });
+            if (matches.length !== 1) throw new Error("找不到唯一對應的原卷。請與老師確認後再回報。");
+            // The deployed receiver still needs a column hint. Take it only from the current row of the bound ID.
+            var column = String(matches[0].colIndex ?? "");
+            if (!/^\d+$/.test(column) || classGrades.some(function(grade) {
+                return grade !== matches[0] && String(grade.colIndex) === column;
+            })) throw new Error("原卷的欄位尚未確認。請與老師確認後再回報。");
+            return { sourceClassName: sourceClassName, targetExamId: examId, targetExamColIndex: column };
+        }
+
         function buildMakeupWrongCountWidgetHtml(domId, submitId, targetDate, exam, title, wrongCount, isUpdate) {
             var valueAttr = wrongCount === undefined || wrongCount === null || wrongCount === ""
                 ? ""
-                : " value='" + escapeHtmlAttr(wrongCount) + "'";
+                : " value='" + escapeHtmlAttr(String(wrongCount)) + "'";
             var submitLabel = isUpdate ? "更新錯題數" : "送出錯題數";
             return "<div class='makeup-wrong-count-widget'>" +
                 "<div class='makeup-result-prompt'><span class='makeup-result-prompt-icon'>?</span><span>補考後錯了幾題？</span></div>" +
@@ -11780,7 +11815,7 @@ async function sendProductionStudentReport(action,payload,send) {
                 "<label class='makeup-wrong-count-field' for='" + domId + "'><span>錯</span><input type='number' min='0' max='100' step='1' inputmode='numeric' pattern='[0-9]*' class='makeup-wrong-count-input' id='" + domId + "' placeholder='0' aria-label='補考錯題數'" + valueAttr + "><span>題</span></label>" +
                 "<button type='button' class='makeup-wrong-step-btn' onclick=\"adjustMakeupWrongCount('" + domId + "', 1)\">+</button>" +
                 "</div>" +
-                "<button type='button' class='makeup-wrong-submit-btn' id='" + submitId + "' onclick=\"submitMakeupResultReport('" + domId + "', '" + escapeInlineJs(targetDate) + "', '" + exam.colIndex + "', '" + escapeInlineJs(title || "") + "', '" + submitId + "', " + (isUpdate ? "true" : "false") + ")\">" + submitLabel + "</button>" +
+                "<button type='button' class='makeup-wrong-submit-btn' id='" + submitId + "'" + buildStudentReportTargetAttrs(exam) + " onclick=\"submitMakeupResultReport(this, '" + escapeInlineJs(targetDate) + "', '" + escapeInlineJs(title || "") + "', " + (isUpdate ? "true" : "false") + ")\">" + submitLabel + "</button>" +
                 "<div class='makeup-wrong-count-hint'>可手動輸入，也可用 +/- 微調</div>" +
                 "</div>";
         }
@@ -11834,8 +11869,8 @@ async function sendProductionStudentReport(action,payload,send) {
             var missingLabel = window.AssessmentLabels?.usesScienceScoreStatus?.(className) ? (status === '缺繳' ? '缺繳' : status?.startsWith('缺考') ? '缺考' : '') : (isHomePracticeScoreTitle((exam.date || "") + (exam.exam || "")) ? "缺繳" : "缺考");
             var valueAttr = reportedScore === undefined || reportedScore === null || reportedScore === ""
                 ? ""
-                : " value='" + escapeHtmlAttr(reportedScore) + "'";
-            return "<div class='score-report-section'><div style='font-weight:bold; color:#c0392b; margin-bottom:10px; font-size:1.35rem;'>" + SVG.edit + "回報" + getDailyPostExamTimePrefix(exam) + getDailyPostExamLabel(exam) + missingLabel + "分數</div><div class='input-box'><input type='number' class='score-input' id='" + scoreInputId + "' placeholder='輸入分數'" + valueAttr + "><button class='score-btn' onclick=\"submitScoreReport('" + safeDate + "', '" + post.date + "', '" + (hasExamColIndex ? exam.colIndex : "") + "', '" + escapeInlineJs(exam.exam || "") + "', " + (isUpdate ? "true" : "false") + ")\">" + (isUpdate ? "更新" : "送出") + "</button></div></div>";
+                : " value='" + escapeHtmlAttr(String(reportedScore)) + "'";
+            return "<div class='score-report-section'><div style='font-weight:bold; color:#c0392b; margin-bottom:10px; font-size:1.35rem;'>" + SVG.edit + "回報" + getDailyPostExamTimePrefix(exam) + getDailyPostExamLabel(exam) + missingLabel + "分數</div><div class='input-box'><input type='number' class='score-input' id='" + scoreInputId + "' placeholder='輸入分數'" + valueAttr + "><button class='score-btn'" + buildStudentReportTargetAttrs(exam) + " onclick=\"submitScoreReport(this, '" + escapeInlineJs(post.date) + "', '" + escapeInlineJs(exam.exam || "") + "', " + (isUpdate ? "true" : "false") + ")\">" + (isUpdate ? "更新" : "送出") + "</button></div></div>";
         }
 
         function buildAssessmentTitleHtml(value, className) {
@@ -13527,40 +13562,32 @@ chartHtml = `<div class="v2-bar-chart-container">${barCols}</div>`;
             }
         }
 
-        async function submitScoreReport(safeId, realDate, examColIndex, examTitle, isUpdate) {
+        async function submitScoreReport(btn, realDate, examTitle, isUpdate) {
             var submitLabel = isUpdate ? "更新" : "送出";
             var missingLabel = window.AssessmentLabels?.usesScienceScoreStatus?.(gData?.className) ? "" : (isHomePracticeScoreTitle(examTitle) ? "缺繳" : "缺考");
             if (!(await confirmStudentPreviewAction(isUpdate ? ("更新" + missingLabel + "分數回報") : ("回報" + missingLabel + "分數")))) return;
-            var hasExamColIndex = examColIndex !== undefined && examColIndex !== null && examColIndex !== "";
-            var inputId = 'score-in-' + safeId + (hasExamColIndex ? ('-' + examColIndex) : '');
-            var val = document.getElementById(inputId).value; 
-            if (!val) return; 
-            var btn = document.querySelector("#" + inputId + " + button"); 
-            setEbookSubmitLoading(btn, "送出中");
-            var form;
+            var target;
             try {
-                form = { className: gData.className, sourceClassName: resolveStudentActionSourceClassName(realDate), studentName: gData.studentName, targetDate: realDate, type: FEEDBACK_TYPE_LABELS.makeup, content: val };
-            } catch (sourceErr) {
-                swalAlert('無法回報' + missingLabel + '分數', sourceErr.message || String(sourceErr), 'warning');
-                clearEbookSubmitLoading(btn, submitLabel);
+                target = resolveStudentReportTarget(btn, realDate);
+            } catch (err) {
+                swalAlert("無法回報" + missingLabel + "分數", err.message, "warning");
                 return;
             }
-            if (hasExamColIndex) {
-                form.targetExamColIndex = examColIndex;
-                form.targetExamTitle = examTitle || "";
-                var currentExam = (gData.grades || []).find(function(item) {
-                    return item && String(item.colIndex) === String(examColIndex);
-                }) || {};
-                form.targetExamId = normalizeEbookFeedbackExamId(currentExam.storedExamId || currentExam.examId || currentExam.targetExamId || "");
-            }
+            var input = btn.closest(".input-box").querySelector("input");
+            var val = input.value.trim();
+            if (!val) return;
+            setEbookSubmitLoading(btn, "送出中");
+            var form = Object.assign(target, {
+                className: gData.className, studentName: gData.studentName, targetDate: realDate,
+                type: FEEDBACK_TYPE_LABELS.makeup, content: val, targetExamTitle: examTitle || ""
+            });
             google.script.run.withSuccessHandler(function (res) { 
                 if (!res || res.success !== true) {
                     swalAlert("回報失敗", getSubmitFailureMessage(res), 'warning');
                     clearEbookSubmitLoading(btn, submitLabel);
                     return;
                 }
-                var inputEl = document.getElementById(inputId);
-                if (inputEl) inputEl.value = "";
+                input.value = "";
                 clearEbookSubmitLoading(btn, "已送出", true);
                 appendLocalScoreReportFeedback(form, res);
                 swalAlert((isUpdate ? "已更新" : "已回報") + missingLabel + "分數", "分數已送出，等待老師回填大表。", "success");
@@ -13588,11 +13615,18 @@ chartHtml = `<div class="v2-bar-chart-container">${barCols}</div>`;
             });
         }
 
-        async function submitMakeupResultReport(inputId, realDate, examColIndex, examTitle, submitButtonId, isUpdate) {
+        async function submitMakeupResultReport(btn, realDate, examTitle, isUpdate) {
             var submitLabel = isUpdate ? "更新錯題數" : "送出錯題數";
             if (!(await confirmStudentPreviewAction(isUpdate ? "更新補考結果錯題數" : "回報補考結果錯題數"))) return;
-            var input = document.getElementById(inputId);
-            var val = input ? input.value.trim() : "";
+            var target;
+            try {
+                target = resolveStudentReportTarget(btn, realDate);
+            } catch (err) {
+                swalAlert("無法回報補考結果", err.message, "warning");
+                return;
+            }
+            var input = btn.closest(".makeup-wrong-count-widget").querySelector("input");
+            var val = input.value.trim();
             if (!val) {
                 swalAlert("請輸入錯題數", "補考全對請填 0，或用 +/- 調整題數。", "warning");
                 return;
@@ -13606,32 +13640,12 @@ chartHtml = `<div class="v2-bar-chart-container">${barCols}</div>`;
                 swalAlert("錯題數不合理", "請確認錯題數是否填錯。", "warning");
                 return;
             }
-            var sourceClassName;
-            try {
-                sourceClassName = resolveStudentActionSourceClassName(realDate);
-            } catch (sourceErr) {
-                swalAlert("無法回報補考結果", sourceErr.message || String(sourceErr), "warning");
-                return;
-            }
-            var btn = submitButtonId ? document.getElementById(submitButtonId) : (input ? input.nextElementSibling : null);
             setEbookSubmitLoading(btn, "送出中");
             setMakeupWrongCountWidgetDisabled(input, true);
-            var currentExam = (gData.grades || []).find(function(item) {
-                return item && String(item.colIndex) === String(examColIndex);
-            }) || {};
-            var form = {
-                className: gData.className,
-                sourceClassName: sourceClassName,
-                studentName: gData.studentName,
-                targetDate: realDate,
-                type: FEEDBACK_TYPE_LABELS.makeupResult,
-                content: "錯 " + wrongCount + " 題",
-                targetExamColIndex: examColIndex,
-                targetExamTitle: examTitle || "",
-                targetExamId: typeof normalizeEbookFeedbackExamId === 'function'
-                    ? normalizeEbookFeedbackExamId(currentExam.examId || currentExam.targetExamId)
-                    : ''
-            };
+            var form = Object.assign(target, {
+                className: gData.className, studentName: gData.studentName, targetDate: realDate,
+                type: FEEDBACK_TYPE_LABELS.makeupResult, content: "錯 " + wrongCount + " 題", targetExamTitle: examTitle || ""
+            });
             form.clientRequestId = createStableEbookRequestId("makeup_result", [
                 BEAR_SUBJECT,
                 form.className,
@@ -13639,9 +13653,8 @@ chartHtml = `<div class="v2-bar-chart-container">${barCols}</div>`;
                 form.targetDate,
                 form.type,
                 form.content,
-                form.targetExamId || "",
-                form.targetExamColIndex,
-                form.targetExamTitle
+                form.sourceClassName,
+                form.targetExamId
             ]);
             google.script.run.withSuccessHandler(function (res) {
                 if (!res || res.success !== true) {
