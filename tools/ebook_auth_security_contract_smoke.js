@@ -7,7 +7,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const EBOOK_DIR = path.resolve(__dirname, '..');
-const ADMIN_DIR = path.resolve(EBOOK_DIR, '..');
+const ADMIN_DIR = process.env.SCIENCEBEAR_ADMIN_DIR || path.resolve(EBOOK_DIR, '..');
 const INDEX_PATH = path.join(EBOOK_DIR, 'index.html');
 const FUNCTIONS_PATH = path.join(ADMIN_DIR, 'functions', 'index.js');
 const DATABASE_RULES_PATH = path.join(ADMIN_DIR, 'firebase-rules', 'database.rules.json');
@@ -196,7 +196,7 @@ checkIncludes(functionsSource, 'exports.pruneExpiredEbookSessions', 'expired eBo
 checkIncludes(functionsSource, 'admin.auth().deleteUsers(authUids)', 'cleanup must remove ephemeral Firebase Auth users as well as RTDB sessions');
 
 // 3. All student writes must use the authenticated callable and stable request IDs.
-checkIncludes(html, 'ebookFunctions.httpsCallable("runEbookStudentAction", { timeout: 180000 })', 'student writes must call runEbookStudentAction and wait for the durable sheet lane');
+checkIncludes(html, 'LearningRegionTransport.createCallable(ebookFirebaseApp, "runEbookStudentAction", { timeout: 180000 })', 'student writes must use the regional runEbookStudentAction entry');
 check(!html.includes('const SCRIPT_URLS ='), 'browser must not call the privileged GAS endpoint directly');
 checkIncludes(functionsSource, 'exports.runEbookStudentAction', 'runEbookStudentAction callable must be exported');
 const runStudentAction = extractBalancedBlock(functionsSource, 'exports.runEbookStudentAction');
@@ -248,6 +248,12 @@ async function verifyStableStudentRequestId() {
   };
   vm.createContext(sandbox);
   vm.runInContext(extractFunction(html, 'createClientRequestId'), sandbox);
+  sandbox.ebookFirebaseApp = {};
+  sandbox.getProductionMessageBridge = () => null;
+  sandbox.sendProductionStudentReport = (_action, payload, send) => send(payload);
+  sandbox.window.LearningRegionTransport = {
+    createCallable: (_app, name) => sandbox.ebookFunctions.httpsCallable(name),
+  };
   vm.runInContext(extractFunction(html, 'doPostAction'), sandbox);
 
   const invoke = () => new Promise(resolve => {
@@ -269,7 +275,7 @@ checkIncludes(html, "var authUid = ebookAuth.currentUser && ebookAuth.currentUse
 checkIncludes(html, "'uploads/student/' + authUid + '/' + subjectKey", 'student upload must use the scoped UID path');
 checkIncludes(html, 'uploadBatchPaths.push(res.path || path)', 'successful upload paths must be retained for rollback');
 const uploadHelper = extractFunction(html, 'uploadToFirebase');
-checkIncludes(uploadHelper, 'path: path', 'upload helper must return the exact uploaded Storage path');
+checkIncludes(uploadHelper, 'path: fileRef.fullPath', 'upload helper must return the exact uploaded Storage path');
 const cleanupUpload = extractFunction(html, 'cleanupStudentUploadBatch');
 checkIncludes(cleanupUpload, 'uploadBatchPaths = []', 'ambiguous feedback failure must forget local batch state without deleting possibly referenced uploads');
 check(!cleanupUpload.includes('ebookStorage.ref(path).delete()'), 'ambiguous feedback failure must not delete uploads that the durable write may already reference');
@@ -316,7 +322,7 @@ checkIncludes(stickerAdjustmentUi, 'sourceClassName: context.sourceClassName', '
 const makeupColorUi = extractFunction(html, 'setGodMakeupResultColor');
 checkIncludes(makeupColorUi, 'sourceClassName: (colorReview && colorReview.storedClassName) || context.sourceClassName', 'god makeup color must target the verified result feedback source class');
 checkIncludes(makeupColorUi, 'teacherColorCorrection: isColorCorrection', 'god makeup color changes must use the explicit correction contract');
-checkIncludes(makeupColorUi, 'expectedCurrentColor: isColorCorrection ? currentColorInfo.hex', 'god makeup color corrections must send the color that was originally displayed');
+checkIncludes(makeupColorUi, "expectedCurrentColor: String(context.currentColor || '#ffffff').toLowerCase()", 'god makeup color corrections must send the color that was originally displayed');
 checkIncludes(makeupColorUi, "createStableEbookRequestId('god-makeup-color-correction'", 'god makeup color correction retries must retain a deterministic idempotency key');
 const godAdminActionFn = extractBalancedBlock(functionsSource, 'exports.runEbookGodAdminAction');
 checkIncludes(godAdminActionFn, 'payload.teacherColorCorrection === true', 'god admin callable must distinguish color corrections from first registrations');

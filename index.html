@@ -5122,6 +5122,7 @@ html { background: #f3faf6; } #splash-status { margin: 22px 0 0; color: #315c44;
     <script>window.EBOOK_SURVEYS_ENABLED = true;</script>
     <script src="survey_contract.js?v=20261109-survey-photos1"></script>
     <script src="ebook_surveys_view.js?v=20261109-survey-photos1"></script>
+    <script src="ebook_attachment_storage.js?v=20261202-sg1"></script>
     <script src="ebook_surveys_attachments.js?v=20261109-survey-photos1"></script>
     <script src="ebook_surveys_parent.js?v=20261114-survey-student-preview"></script>
 
@@ -5142,6 +5143,7 @@ html { background: #f3faf6; } #splash-status { margin: 22px 0 0; color: #315c44;
     const ebookFunctions = ebookFirebaseApp.functions('asia-southeast1');
     const ebookRegionalFunctions = ebookFirebaseApp.functions('asia-southeast1');
     const ebookStorage = ebookFirebaseApp.storage();
+    const ebookAttachmentStorage = EbookAttachmentStorage.create(firebase, ebookFirebaseApp);
     EbookSurveyAttachments.configure({storage:function(){return ebookStorage;}});
     const BEAR_SUBJECT = '/' + ebookSubjectParam;
     let ebookGodSessionId = qParams.get('godSession') || '';
@@ -9096,15 +9098,15 @@ async function sendProductionStudentReport(action,payload,send) {
         // ★★★ 共用：直接上傳到 Firebase Storage（不走 GAS）★★★
         // v3.9 改版：全面捨棄 FileReader(Base64) 避免手機記憶體不足導致大圖損毀
         // 改採原生 fileRef.put(file) 二進制串流上傳
-        function uploadToFirebase(file, path, onSuccess, onError) {
+        async function uploadToFirebase(file, path, onSuccess, onError, attachment) {
             try {
-                var storageRef = ebookStorage.ref();
-                var fileRef = storageRef.child(path);
+                var scopedRef = attachment && await ebookAttachmentStorage.getRef(attachment, file);
+                var fileRef = scopedRef || ebookStorage.ref().child(path);
                 var safeName = file.name.replace(/[/\\?%*:|"<>]/g, '-');
                 
                 // 決定 Content-Type
-                var actualType = file.type;
-                if (!actualType || actualType === 'image/heic' || actualType === 'image/heif') {
+                var actualType = scopedRef ? await EbookAttachmentStorage.contentType(file) : file.type;
+                if (!scopedRef && (!actualType || actualType === 'image/heic' || actualType === 'image/heif')) {
                     // iOS 若未自動轉型，強制標記為 jpeg 給瀏覽器預覽（實務上 iOS Safari 取檔時已轉成 jpeg 串流）
                     actualType = 'image/jpeg';
                 }
@@ -9114,10 +9116,16 @@ async function sendProductionStudentReport(action,payload,send) {
                 };
 
                 // 使用原生二進制上傳，最穩定且不吃前端記憶體
-                fileRef.put(file, metadata)
-                    .then(function() { return fileRef.getDownloadURL(); })
-                    .then(function(url) { onSuccess({ success: true, url: url, name: safeName, path: path }); })
-                    .catch(function(err) { console.error('Firebase Storage Upload Error:', err); onError(err); });
+                await fileRef.put(file, metadata);
+                var url;
+                try {
+                    url = await fileRef.getDownloadURL();
+                } catch (err) {
+                    if (scopedRef) await fileRef.delete().catch(function() {});
+                    throw err;
+                }
+                onSuccess({ success: true, url: url, name: safeName, path: fileRef.fullPath,
+                    remove: function() { return fileRef.delete(); } });
             } catch(ex) { 
                 console.error('Upload Direct Exception:', ex); 
                 onError(ex); 
@@ -10840,27 +10848,32 @@ async function sendProductionStudentReport(action,payload,send) {
                     swalAlert("上傳錯誤", getUploadErrorText(err), "warning");
                     uploadBatchSkipped.push(file.name);
                     processUploadQueue(dateStr); // 略過繼續
-                }
+                },
+                {uid: authUid, subject: subjectKey, className: cls, scope: 'homework', date: dateStr}
             );
         }
 
         // ★★★ 留言與老師回覆共用附件上傳（Storage 二進位，不進 RTDB）★★★
-        function uploadFeedbackFilePromise(file, path) {
+        function uploadFeedbackFilePromise(file, path, attachment) {
             return new Promise(function(resolve, reject) {
                 uploadToFirebase(file, path, function(result) {
                     resolve({
                         url: result.url,
                         name: result.name || file.name || '附件',
-                        path: result.path || path
+                        path: result.path || path, remove: result.remove
                     });
-                }, reject);
+                }, reject, attachment);
             });
         }
 
-        async function uploadFeedbackAttachmentFiles(files, scope, targetDate, statusElement) {
+        async function uploadFeedbackAttachmentFiles(files, scope, targetDate, statusElement, context) {
             var authUid = ebookAuth.currentUser && ebookAuth.currentUser.uid;
             if (!authUid) throw new Error('登入已失效，請重新登入後再上傳附件。');
             var subjectKey = BEAR_SUBJECT.replace('/', '');
+            context = context || {};
+            var attachment = {uid: authUid, subject: subjectKey, scope: scope, date: targetDate,
+                className: context.storedClassKey || context.sourceClassKey || context.storedClassName || context.sourceClassName || gData.className,
+                sourceStudentKey: context.storedStudentKey || context.sourceStudentKey || ''};
             var results = [];
             try {
                 for (var i = 0; i < files.length; i++) {
@@ -10868,12 +10881,12 @@ async function sendProductionStudentReport(action,payload,send) {
                     var safeName = (file.name || 'attachment').replace(/[/\\?%*:|"<>]/g, '-');
                     var path = 'uploads/student/' + authUid + '/' + subjectKey + '/' + safeKey(scope) + '/' + safeKey(targetDate) + '/' + Date.now() + '_' + i + '_' + safeName;
                     if (statusElement) statusElement.innerText = '正在上傳附件 ' + (i + 1) + '／' + files.length + '：' + file.name;
-                    results.push(await uploadFeedbackFilePromise(file, path));
+                    results.push(await uploadFeedbackFilePromise(file, path, attachment));
                 }
                 return results;
             } catch (err) {
                 await Promise.all(results.map(function(item) {
-                    return ebookStorage.ref(item.path).delete().catch(function() {});
+                    return item.remove().catch(function() {});
                 }));
                 throw err;
             }
@@ -11000,7 +11013,8 @@ async function sendProductionStudentReport(action,payload,send) {
                         draft.files,
                         context.replyToFeedbackKey ? 'student-feedback-thread' : 'student-feedback',
                         realDate,
-                        status
+                        status,
+                        context
                     );
                 draft.uploaded = uploaded;
                 var content = buildFeedbackContentWithAttachments(text, uploaded);
@@ -14470,13 +14484,13 @@ chartHtml = `<div class="v2-bar-chart-container">${barCols}</div>`;
             removeAdminModeAttachment(contextKey, index, true);
         }
 
-        async function prepareAdminModeAttachmentContent(contextKey, isDirect, text, targetDate, status) {
+        async function prepareAdminModeAttachmentContent(contextKey, isDirect, text, targetDate, status, context) {
             var store = isDirect ? adminDirectAttachmentDrafts : adminReplyAttachmentDrafts;
             var draft = store[contextKey] || { files: [] };
             if (!draft.files.length) return (text || '').toString().trim();
             var uploaded = Array.isArray(draft.uploaded) && draft.uploaded.length === draft.files.length
                 ? draft.uploaded
-                : await uploadFeedbackAttachmentFiles(draft.files, isDirect ? 'god-direct-message' : 'god-reply', targetDate, status);
+                : await uploadFeedbackAttachmentFiles(draft.files, isDirect ? 'god-direct-message' : 'god-reply', targetDate, status, context);
             draft.uploaded = uploaded;
             store[contextKey] = draft;
             var content = buildFeedbackContentWithAttachments(text, uploaded);
@@ -14808,7 +14822,7 @@ function renderProductionGodStickerReceipt(anchor){
             }
             if (input) input.disabled = true;
             try {
-                content = await prepareAdminModeAttachmentContent(contextKey, true, content, context.targetDate, status);
+                content = await prepareAdminModeAttachmentContent(contextKey, true, content, context.targetDate, status, context);
                 if (status) status.innerText = draft.files.length ? '附件完成，正在送出留言...' : '正在送出留言...';
                 context.clientRequestId = context.clientRequestId || createClientRequestId('god_direct');
                 var fn = getGodSessionCallable('sendEbookGodDirectMessage');
@@ -15360,7 +15374,7 @@ function renderProductionGodStickerReceipt(anchor){
             if (input) input.disabled = true;
 
             try {
-                content = await prepareAdminModeAttachmentContent(contextKey, false, content, context.targetDate, status);
+                content = await prepareAdminModeAttachmentContent(contextKey, false, content, context.targetDate, status, context);
                 if (status) status.innerText = draft.files.length ? '附件完成，正在送出回覆...' : '正在送出回覆...';
                 context.clientRequestId = context.clientRequestId || createClientRequestId('god_reply');
                 var fn = getGodSessionCallable('sendEbookGodReply');

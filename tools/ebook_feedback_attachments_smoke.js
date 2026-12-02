@@ -33,7 +33,7 @@ check(
   'god-view direct teacher messages should support attachments'
 );
 check(
-  html.includes("fileRef.put(file, metadata)") && html.includes("uploadFeedbackFilePromise(file, path)"),
+  html.includes("fileRef.put(file, metadata)") && html.includes("uploadFeedbackFilePromise(file, path, attachment)"),
   'new attachment flows must reuse binary Firebase Storage uploads'
 );
 check(
