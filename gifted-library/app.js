@@ -46,7 +46,7 @@
  function collect(){return Object.fromEntries(content.questions.map(q=>{const el=$('questions').querySelector('[data-id="'+CSS.escape(q.id)+'"]');return [q.id,q.type==='manual'?inputs.read(q,el):q.type==='multiple'?[...el.querySelectorAll('input:checked')].map(x=>x.value):el.querySelector('input:checked')?.value||null];}));}
  function stash(){if(!content||content.status==='submitted'||transport.readOnly)return;try{if(!changed&&!pending){localStorage.removeItem(key());return;}localStorage.setItem(key(),JSON.stringify({revision:content.revision,draftRevision:content.draftRevision,answers:collect(),pending}));}catch{}}
  function setAnswers(answers){for(const q of content.questions){const el=$('questions').querySelector('[data-id="'+CSS.escape(q.id)+'"]');if(q.type==='manual')inputs.restore(q,el,answers[q.id]);else{const chosen=Array.isArray(answers[q.id])?answers[q.id]:[answers[q.id]];el.querySelectorAll('input').forEach(i=>i.checked=chosen.includes(i.value));}}}
- function controls(){ $('save').disabled=$('submit').disabled=busy||transport.readOnly;$('reload').disabled=busy;$('rounds').disabled=busy;$('questions').querySelectorAll('input,textarea').forEach(el=>el.disabled=busy||transport.readOnly||content?.status==='submitted');}
+ function controls(){ $('save').disabled=$('submit').disabled=busy||transport.readOnly;$('reload').disabled=busy;$('rounds').disabled=busy;$('questions').querySelectorAll('input,textarea').forEach(el=>{if(!el.closest('.fill-appeal'))el.disabled=busy||transport.readOnly||content?.status==='submitted';});}
  function addTeacherReview(line,context,feedback){
   const ask=document.createElement('button'),form=document.createElement('form'),reason=document.createElement('textarea');
   const title=document.createElement('label'),send=document.createElement('button'),notice=document.createElement('span');
@@ -60,16 +60,59 @@
    if(send.disabled)return;send.disabled=true;reason.readOnly=true;ask.disabled=true;notice.textContent='正在送出…';
    try{
     const sent=await transport.requestTeacherReview({...context,message:feedback+'\n申請理由：'+why});
-    if(sent){title.hidden=true;send.hidden=true;notice.textContent='已送出。老師會在這堂課的聯絡簿留言回覆。';return;}
+    if(sent){title.hidden=true;send.hidden=true;notice.textContent='老師覆判申請已送出。裁定後可在交卷結果查看。';return;}
     notice.textContent='已取消送出。';
    }catch(e){notice.textContent=e.message||'暫時無法送出，可用原理由重試。';}
    send.disabled=false;ask.disabled=false;reason.readOnly=false;
+  };
+ }
+ function appendPaperCorrection(container, item, question) {
+  if(mock||transport.readOnly||!['blanks','mixed'].includes(question.answerInputs?.mode))return;
+  const labels=question.answerInputs.labels;
+  const original=inputs.submittedValues(question,item.answer??content.answers?.[question.id]);
+  if(!original)return;
+  const paperStatuses=item.paperStatuses||{};
+  const eligible=labels.map((label,slot)=>({label,slot})).filter(({slot})=>
+   typeof original[slot]==='string'&&typeof item.referencePositions?.[slot]==='string'&&item.scoredSlots?.[slot]!=='correct'&&!paperStatuses[slot]);
+  for(const [slot,status] of Object.entries(paperStatuses)){
+   const line=document.createElement('p');
+   line.textContent=labels[slot]+' · '+(status==='approved'?'老師已核准更正，依紙本計分':'老師未核准這次更正');
+   container.append(line);
+  }
+  if(!eligible.length)return;
+  const form=document.createElement('form'),open=document.createElement('button'),field=document.createElement('label');
+  const select=document.createElement('select'),reasonLabel=document.createElement('label'),reason=document.createElement('textarea');
+  const send=document.createElement('button'),status=document.createElement('p');
+  open.type='button';open.textContent='申請更正誤填答案';open.setAttribute('aria-expanded','false');
+  field.textContent='誤填的小題';for(const {label,slot} of eligible)select.add(new Option(label,slot));
+  field.append(select);reasonLabel.textContent='紙本原答與更正原因';reason.required=true;reason.maxLength=500;
+  reason.placeholder='例如：紙本原先寫 △，線上誤填 ○。';reasonLabel.append(reason);
+  send.type='submit';send.textContent='送出誤填更正申請';status.setAttribute('role','status');
+  form.className='fill-appeal';form.hidden=true;form.append(field,reasonLabel,send,status);container.append(open,form);
+  open.onclick=()=>{form.hidden=!form.hidden;open.setAttribute('aria-expanded',String(!form.hidden));if(!form.hidden)reason.focus();};
+  form.onsubmit=async event=>{
+   event.preventDefault();if(send.disabled)return;
+   const why=reason.value.trim();if(!why){reason.focus();return;}
+   const slot=Number(select.value),{chapterId,revision}=content,questionId=question.id;
+   const label=question.sourceTitle?.split('｜').at(-1)?.trim()||question.label;
+   const marker='[book-copy:'+chapterId+':'+revision+':'+questionId+':'+slot+']';
+   const message=['【複習題本誤填答案更正】'+content.label+'｜'+label+'｜'+labels[slot],marker,
+    '原答：'+(original[slot]||'（留白）'),'申請理由：'+why].join('\n');
+   send.disabled=true;reason.readOnly=true;select.disabled=true;open.disabled=true;status.textContent='正在送出…';
+   try{
+    if(await transport.requestTeacherReview({chapterId,revision,questionId,slot,message,kind:'paperCorrection'})){
+     field.hidden=true;reasonLabel.hidden=true;send.hidden=true;status.textContent='更正申請已送出，等待老師核准。';return;
+    }
+    status.textContent='已取消送出。';
+   }catch(error){status.textContent=error.message||'暫時無法送出，可用原理由重試。';}
+   send.disabled=false;reason.readOnly=false;select.disabled=false;open.disabled=false;
   };
  }
  function appendFillReviews(container, item, markReviewed, q) {
   const chapterId=content.chapterId, revision=content.revision, generation=epoch;
   if(transport.readOnly)return;
   for(const {slot,label} of item.reviewSlots||[]){
+   if(item.paperStatuses?.[slot]==='approved'||item.teacherStatuses?.[slot])continue;
    const original=inputs.submittedValues(q,item.answer??content.answers?.[q.id])?.[slot];
    const reference=item.referencePositions?.[slot];
    if(typeof original==='string' && typeof reference==='string' && window.GiftedLibraryFillState(original,reference,q.id,label)==='correct')continue;
@@ -95,6 +138,7 @@
       if(result.conclusion!=='equivalent' && !mock){
        const question=q.sourceTitle?.split('｜').pop().trim()||q.label;
        const text=['【複習題本填充題覆判】'+content.label+'｜'+question+'｜'+label,
+        '[book-review:'+chapterId+':'+revision+':'+item.questionId+':'+slot+']',
         '原答：'+(typeof original==='string'?original:(item.answer||'舊版合併作答')),
         '參考：'+(typeof reference==='string'?reference:item.expected||'見題本'),
         'AI 複判：'+status.textContent].join('\n');
@@ -129,6 +173,14 @@
    detail.dataset.outcome=item.outcome;
    const outcome=item.answerKeyUpdated?'原判答錯，依修訂答案可給分，原成績保留':outcomes[item.outcome]||'尚無判定';
    detail.textContent=outcome+'\n參考答案：'+(inputs.reference(q,item)||answer||item.expected||'請參考題本解答');
+   for(const [slot, review] of Object.entries(item.teacherStatuses||{})){
+    const line=document.createElement('p');
+    const label=q.answerInputs?.labels[slot]||'本題填答';
+    const verdict=review.status==='approved'?'老師覆判：答對，按整題計分':'老師覆判：維持原判';
+    line.textContent=label+' · '+verdict+(review.note?'。'+review.note:'');
+    detail.append(line);
+   }
+   appendPaperCorrection(detail,item,q);
    appendFillReviews(detail,item,markReviewed,q);
   }
   $('questionResults').hidden=false;
@@ -169,7 +221,7 @@
   }catch(e){$('status').textContent=message(e);if(['BLANKS_REQUIRE_CONFIRMATION','INVALID_ANSWERS','INVALID_CHOICE'].includes(e.message))pending=null;stash();}
   finally{busy=false;controls();}
  }
- $('questions').addEventListener('input',()=>{changed=true;stash();});$('save').onclick=()=>write('draft');$('submit').onclick=()=>write('submit');$('reload').onclick=()=>content&&load(content.chapterId);$('rounds').onclick=()=>{stash();list();};BearStudentMedia.bind($('questions'),refreshImage);
+ $('questions').addEventListener('input',()=>{if(content?.status==='submitted')return;changed=true;stash();});$('save').onclick=()=>write('draft');$('submit').onclick=()=>write('submit');$('reload').onclick=()=>content&&load(content.chapterId);$('rounds').onclick=()=>{stash();list();};BearStudentMedia.bind($('questions'),refreshImage);
  window.GiftedLibraryPage={dirty:()=>changed};
  try{if(parent===window)throw Error('LOGIN_REQUIRED');transport=parent.GiftedLibraryEbook.getTransport(window);parent.GiftedLibraryEbook.pageReady?.(window);$('name').textContent=transport.studentName;mock?list():/^grb-chapter-\d{2}$/.test(target||'')?load(target):($('status').textContent='請從聯絡簿的教材按鈕進入。');}catch(e){$('status').textContent=message(e);}
 })();

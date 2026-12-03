@@ -8177,7 +8177,7 @@ async function sendProductionStudentReport(action,payload,send) {
         function parseBtn(text) {
             if (!text) return "";
             // 先對 HTML 特殊字元做跳脫 防範 XSS
-            var escapedText = text.replace(/\s*\[gifted-correction:hw_[a-f0-9]{64}:week-\d+:[a-zA-Z0-9_-]{16,100}\]/g, "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+            var escapedText = text.replace(/\s*\[(?:gifted-correction:hw_[a-f0-9]{64}:week-\d+:[a-zA-Z0-9_-]{16,100}|book-copy:grb-chapter-\d{2}:[a-f0-9]{64}:grb_chapter_\d{2}_[a-z]+_\d{3}:\d{1,2})\]/g, "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
             return parseEbookEscapedTextLinks(escapedText);
         };
 
@@ -16107,7 +16107,7 @@ function renderProductionGodStickerReceipt(anchor){
                 if (!isMakeupFeedback && item.type === '作業上傳') { bg = '#f0f9ff'; accent = '#0ea5e9'; }
                 
                 var displayContent = (item.content !== undefined && item.content !== null) ? item.content.toString() : "";
-                displayContent = displayContent.replace(/\s*\[gifted-correction:hw_[a-f0-9]{64}:week-\d+:[a-zA-Z0-9_-]{16,100}\]/g, "");
+                displayContent = displayContent.replace(/\s*\[(?:gifted-correction:hw_[a-f0-9]{64}:week-\d+:[a-zA-Z0-9_-]{16,100}|book-copy:grb-chapter-\d{2}:[a-f0-9]{64}:grb_chapter_\d{2}_[a-z]+_\d{3}:\d{1,2})\]/g, "");
                 if (displayContent.startsWith("'")) displayContent = displayContent.substring(1);
 
                 if (isMakeupResult) {
@@ -16812,7 +16812,7 @@ function renderProductionGodStickerReceipt(anchor){
             restoreRememberedStudentLogin();
         });
     </script>
-</div><link rel="stylesheet" href="gifted_library_entry.css?v=20261119-calendar"><script src="gifted_library_policy.js?v=20261122-weekly-post"></script><script src="gifted_library_entry.js?v=20261128-fill-appeals"></script><link rel="stylesheet" href="gifted_formal_exam_entry.css?v=20261118-ai-fill"><script src="gifted_formal_exam_entry.js?v=20261201-region"></script><script src="gifted_release_config.js?v=20261009-v25"></script>
+</div><link rel="stylesheet" href="gifted_library_entry.css?v=20261119-calendar"><script src="gifted_library_policy.js?v=20261122-weekly-post"></script><script src="gifted_library_entry.js?v=20261204-teacher-review"></script><link rel="stylesheet" href="gifted_formal_exam_entry.css?v=20261118-ai-fill"><script src="gifted_formal_exam_entry.js?v=20261201-region"></script><script src="gifted_release_config.js?v=20261009-v25"></script>
 <script src="gifted_homework_status.js?v=20261118_grade_status"></script><script src="gifted_entry.js?v=20261122-inline-first-image"></script>
 </body>
 

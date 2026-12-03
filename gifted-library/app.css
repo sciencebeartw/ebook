@@ -18,7 +18,7 @@
 .student-media-retry[aria-disabled="true"] { opacity: .65; cursor: default; }
 
 .fill-appeal:not([hidden]) { display: grid; gap: .45rem; width: 100%; }
-.fill-appeal label, .fill-appeal textarea { display: block; width: 100%; box-sizing: border-box; }
+.fill-appeal label:not([hidden]), .fill-appeal textarea { display: block; width: 100%; box-sizing: border-box; }
 .fill-appeal textarea { min-height: 4rem; }
 .fill-appeal button { justify-self: start; }
 #questionResults { margin-block-start: 1.5rem; }
@@ -39,3 +39,5 @@
 .manual-row .cell-answer[data-state=pending] { background: #fff6df; color: #70521d; }
 .manual-row .slot-label { font-weight: 500; }
 .answer-cell:focus-visible,.student-question:focus-visible { outline: 3px solid #39755b; outline-offset: 2px; }
+
+.fill-appeal select { display: block; min-height: 44px; margin-top: .3rem; font: inherit; }
