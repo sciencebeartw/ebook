@@ -169,6 +169,8 @@
     const assigned=dates.find(r=>r.date===opener?.closest?.('.gl-calendar-post')?.dataset.glDate)||dates.at(-1);
     if(!assigned)throw Error('這一章的聯絡簿日期暫時無法確認，請重新開啟題本。');
     const paperCorrection=kind==='paperCorrection';
+    const marker='['+(paperCorrection?'book-copy':'book-review')+':'+chapterId+':'+revision+':'+questionId+':'+slot+']';
+    if(!Number.isSafeInteger(slot)||slot<0||String(message).split('\n')[1]!==marker)throw Error('無法確認這一格，請重新開啟題本再申請。');
     if(own.studentPreview && !await root.confirmStudentPreviewAction(paperCorrection?'送出誤填更正申請':'送出填充題老師覆判申請'))return false;
     const identity=[own.className,own.name,chapterId,revision,questionId,slot];
     const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(identity)));

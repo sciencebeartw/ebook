@@ -68,6 +68,7 @@
  }
  function appendPaperCorrection(container, item, question) {
   if(mock||transport.readOnly||!['blanks','mixed'].includes(question.answerInputs?.mode))return;
+  const {chapterId,revision}=content, questionId=question.id, generation=epoch;
   const labels=question.answerInputs.labels;
   const original=inputs.submittedValues(question,item.answer??content.answers?.[question.id]);
   if(!original)return;
@@ -93,7 +94,12 @@
   form.onsubmit=async event=>{
    event.preventDefault();if(send.disabled)return;
    const why=reason.value.trim();if(!why){reason.focus();return;}
-   const slot=Number(select.value),{chapterId,revision}=content,questionId=question.id;
+   const selected=eligible.find(entry=>String(entry.slot)===select.value);
+   if(generation!==epoch||!selected||selected.label!==select.selectedOptions[0]?.text){
+    status.textContent='無法確認這一格，請重新開啟題本再申請。';
+    return;
+   }
+   const {slot}=selected;
    const label=question.sourceTitle?.split('｜').at(-1)?.trim()||question.label;
    const marker='[book-copy:'+chapterId+':'+revision+':'+questionId+':'+slot+']';
    const message=['【複習題本誤填答案更正】'+content.label+'｜'+label+'｜'+labels[slot],marker,

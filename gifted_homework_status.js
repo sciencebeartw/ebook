@@ -59,7 +59,7 @@
    bindings=next;
    postBindings=nextPosts;
   }
-  function get(exam){if(!active||!missing(exam.score))return null;return bindings.get(examKey(exam))||null;}
+  function get(exam){if(!active||!missing(exam.score))return null;return (records.get(exam.nativeHomeworkSummaryKey) || bindings.get(examKey(exam)))||null;}
 
   function receiptState(record, unverifiedLegacy=false){
    if(!record||!active)return null;
@@ -82,8 +82,9 @@
   function postDisplay(key){
    const record=records.get(key),result=receiptState(record);
    if(!result)return null;
-   if(result.status==='submitted')return {label:'已繳交'};
-   if(result.status==='not_submitted')return {label:root.AssessmentLabels?.scienceScoreStatus?.({exam:'課本作業'},record.className,{unsubmitted:true,dueAt:record.dueAt},now()) || '尚未繳交',key};
+   const average=Number.isFinite(record.classScore?.average)?'・班平均 '+record.classScore.average.toFixed(2):'';
+   if(result.status==='submitted')return {label:'已繳交'+average,key:record.key};
+   if(result.status==='not_submitted')return {label:(root.AssessmentLabels?.scienceScoreStatus?.({exam:'課本作業'},record.className,{unsubmitted:true,dueAt:record.dueAt},now()) || '尚未繳交')+average,key};
    return result;
   }
 
@@ -95,8 +96,14 @@
     const value=await readSummary(r.assignment);
     if(epoch!==generation||!active||revision!==r.revision)return false;
     const g=value?.grades?.find(g=>g.targetId===r.assignment.segmentId);
-    if(value?.planId!==r.assignment.planId||value?.classId!==r.className||!g||date(g.lessonDate)!==r.day||(r.title&&text(g.title)!==r.title)||
+    if(value?.planId!==r.assignment.planId||value?.classId!==r.className||!g||date(g.lessonDate)!==r.day||
       !['submitted','not_submitted'].includes(g.submission?.status))throw Error('HOMEWORK_STATUS_MISMATCH');
+    const average=g.classScore;
+    if(average && Number.isFinite(average.average) &&
+       (!Number.isSafeInteger(average.count)||average.count<1||average.count>200||
+        !Number.isFinite(g.submission.maxScore)||average.average<0||average.average>g.submission.maxScore)){
+     throw Error('HOMEWORK_STATUS_MISMATCH');
+    }
     const s=g.submission;
     if(s.status==='submitted'&&(!Number.isSafeInteger(s.submittedAt)||s.submittedAt<=0||
       s.score!==null&&(!Number.isFinite(s.score)||s.score<0||s.score>s.maxScore)))throw Error('HOMEWORK_STATUS_MISMATCH');
@@ -104,6 +111,8 @@
      r.submission=s;
      r.sheetStatus=g.status;
     }
+    r.classScore=average||null;
+    r.displayTitle=String(g.title||'');
     r.summaryTitle=text(g.title);r.state='loaded';
    }catch(_){if(epoch===generation&&revision===r.revision){r.state='unavailable';}}finally{
     r.loading=false;inflight--;
@@ -132,12 +141,46 @@
     label:submitted?(Number.isFinite(s.score)?String(s.score):'已繳交'):r.state==='unavailable'?'暫時無法確認':'確認繳交狀態中',
     note:submitted?(r.sheetStatus==='completed'?'已繳交':'已繳交・試算表同步中'):'',retry:r.state==='unavailable'};
   }
+  function matchesNativeScore(record, exam) {
+   if(record.className!==String(exam.storedClassName||exam.className||record.className)||exam.isTransferFormerClass)return false;
+   if(exam.giftedPlanId||exam.giftedSegmentId)return exam.giftedPlanId===record.assignment.planId&&
+    exam.giftedSegmentId===record.assignment.segmentId&&date(exam.date)===record.day;
+   return Boolean(record.classScore?.examId&&[exam.examId,exam.storedExamId].includes(record.classScore.examId));
+  }
+  function recentGrades(grades) {
+   if(!active)return grades;
+   const attached=new Set(), relevant=[...new Set(postBindings.values())];
+   const visible=(grades||[]).map(exam=>{
+    const record=relevant.find(r=>matchesNativeScore(r,exam));
+    if(!record)return exam;
+    attached.add(record.key);
+    const average=Number.isFinite(record.classScore?.average), score=Number.isFinite(record.submission?.score);
+    return {...exam,nativeHomeworkSummaryKey:record.key,
+     ...(average?{average:record.classScore.average.toFixed(2),gradeDisplayPending:false}:{}),
+     ...(score&&record.classScore?{score:record.submission.score,gradeDisplayPending:false}:{})};
+   });
+   const extra=[];
+   for(const record of relevant) {
+    if(attached.has(record.key))continue;
+    const checking=record.attemptAt===null||record.loading;
+    if(!checking&&(record.state!=='loaded'||!record.classScore||
+       (!Number.isFinite(record.submission?.score)&&!Number.isFinite(record.classScore.average))))continue;
+    extra.push({
+     date:record.day.replaceAll('-','/')+'作業', exam:record.displayTitle||'課本作業', score:record.submission?.score ?? '',
+     giftedPlanId:record.assignment.planId, giftedSegmentId:record.assignment.segmentId,
+     className:record.className, homeworkMaxScore:record.submission?.maxScore, unit:'題',
+     average:Number.isFinite(record.classScore?.average)?record.classScore.average.toFixed(2):'',
+     nativeHomeworkSummaryKey:record.key, nativeHomeworkStandalone:true, nativeHomeworkChecking:checking,
+    });
+   }
+   return extra.sort((left,right)=>date(right.date).localeCompare(date(left.date))).concat(visible);
+  }
   function refresh(){
    if(!active)return;let changed=false;
    for(const r of records.values())if(!r.loading&&r.attemptAt!==null&&now()-r.attemptAt>=30000){r.state='checking';r.attemptAt=null;changed=true;}
    if(changed)onChange();
   }
-  return {activate,clear,observe,get,load,submitted,display,refresh,pendingForExam,postAssignmentKey,postDisplay};
+  return {activate,clear,observe,get,load,submitted,display,refresh,pendingForExam,postAssignmentKey,postDisplay,recentGrades};
  }
  if(typeof module==='object'&&module.exports){module.exports={create};return;}
  const api=create({parseAssignment:href=>root.GiftedEbook?.assignmentFromHref(href),
