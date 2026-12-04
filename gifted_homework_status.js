@@ -37,7 +37,7 @@
     const legacy=matching.length===1&&candidates.filter(entry=>entry.day===day).length===1&&
       !matching[0].giftedPlanId&&!matching[0].giftedSegmentId&&!matching[0].giftedPostId;
     const exam=exact.length===1?exact[0]:legacy?matching[0]:null;
-    const title=text(exam?.exam||exam?.examName);
+    const title=exam&&legacy?text(exam.exam||exam.examName):'';
     let record=records.get(key);
     if(!record){
      record={key,assignment,className,day,title,state:'checking',attemptAt:null,revision:0};
@@ -133,7 +133,7 @@
    const s=r.submission,submitted=s?.status==='submitted'&&!needsLegacyTitleCheck(r,exam);
    if(r.state==='loaded'&&!submitted){
     const status=receiptState(r,needsLegacyTitleCheck(r,exam));
-    if(status.status==='unconfirmed')return {key:r.key,score:null,label:'無法確認繳交狀態',note:'',retry:true};
+    if(status.status==='unconfirmed')return {key:r.key,score:null,label:'暫時無法確認',note:'',retry:true};
     const label=root.AssessmentLabels?.scienceScoreStatus?.(exam,r.className,{unsubmitted:true,dueAt:r.dueAt},now());
     return label?{key:r.key,score:null,label,note:''}:null;
    }
@@ -154,9 +154,12 @@
     const record=relevant.find(r=>matchesNativeScore(r,exam));
     if(!record)return exam;
     attached.add(record.key);
-    const average=Number.isFinite(record.classScore?.average), score=Number.isFinite(record.submission?.score);
+    const average=Number.isFinite(record.classScore?.average), score=Number.isFinite(record.submission?.score)&&
+     (missing(exam.score)||exam.gradeDisplayPending);
+    const awaitingFirebase=record.classScore||record.state!=='loaded';
     return {...exam,nativeHomeworkSummaryKey:record.key,
-     ...(average?{average:record.classScore.average.toFixed(2),gradeDisplayPending:false}:{}),
+     ...(awaitingFirebase?{average:average?record.classScore.average.toFixed(2):''}:{}),
+     ...(average?{gradeDisplayPending:false}:{}),
      ...(score&&record.classScore?{score:record.submission.score,gradeDisplayPending:false}:{})};
    });
    const extra=[];
