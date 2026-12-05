@@ -12523,11 +12523,16 @@ async function sendProductionStudentReport(action,payload,send) {
                     return "<div class='quiz-answer-note'>" + examLabel + "會於課堂直接訂正與對答；缺席同學請依影片連結自行補看，不另提供答案。</div>";
                 }
                 var libraryButtons = window.GiftedLibraryEbook?.buttons(post, postSourceClassName, isDashboardDraftPreviewMode, ebookGodSessionInfo && !isStudentPreviewMode ? "" : gData?.studentName) || "";
-                var fillGridField = fillGridPdfUrl ? {
-                    label: "今日作業二",
-                    fillGrid: true,
-                    extra: renderParsedLink("課本填格格 PDF", fillGridPdfUrl, "btn-supplement-tag post-button-slate", SVG.clip)
-                } : null;
+                var fillGridField = null;
+                if (fillGridPdfUrl) {
+                    var fillGridLabel = getDailyPostHomeworkCustomLabel(post, "fillGrid") || "課本填格格";
+                    var fillGridHref = escapeHtmlAttr(decodeBasicHtmlEntities(fillGridPdfUrl));
+                    fillGridField = {
+                        label: "今日作業二",
+                        fillGrid: true,
+                        extra: `<a href="${fillGridHref}" target="_blank" rel="noopener noreferrer" class="btn-supplement-tag post-button-slate">${SVG.clip}${escapeHtml(fillGridLabel)}</a>`
+                    };
+                }
                 var fields = [{ label: "今日課程進度", val: post.progress }].concat(buildPostQuizFields(post));
                 homeworkItems.forEach(function(item, hwIdx) {
                     if (item.key === "hw2" && fillGridField) fields.push(fillGridField);
