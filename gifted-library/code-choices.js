@@ -63,7 +63,7 @@
     '05_fill_006': [one(2)],
     '07_fill_003': repeat(2, one(2)),
     '07_fill_004': repeat(4, one(4)),
-    '07_fill_005': repeat(3, one(3)),
+    '07_fill_005': repeat(3, many(3)),
     '07_fill_006': [one(3)],
     '07_fill_007': repeat(4, one(3)),
     '08_fill_001': repeat(3, many(6)),
@@ -77,7 +77,7 @@
     '10_fill_008': {
       ...at([0, 1, 2, 3], single('甲丙戊己')),
       5: {
-        rows: [row(range(6), '第 1 組', 2), row(range(6), '第 2 組', 2)],
+        rows: ['第 1 組', '第 2 組'].map(label => row(range(6), label, 6)),
         separator: '、',
         unorderedGroups: true
       },
