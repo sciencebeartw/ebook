@@ -105,7 +105,8 @@
     '05_fill_004': repeat(5, {
       ...single('ABC'), captions: { A: 'A 操縱變因', B: 'B 控制變因', C: 'C 應變變因' }
     }),
-    '05_fill_005': [single('ABCDEF'), multiple('ABCDEF'), single('ABCDEF')],
+    // The prompt does not state how many factors belong in each category.
+    '05_fill_005': repeat(3, multiple('ABCDEF')),
     '06_fill_001': repeat(3, numberedOptions),
     '06_fill_002': repeat(2, numberedOptions),
     '06_fill_003': repeat(2, numberedOptions),
