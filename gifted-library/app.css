@@ -11,6 +11,16 @@
 .answer-inputs label.earlier-answer{display:block;width:100%}
 .answer-inputs label.earlier-answer[hidden]{display:none}
 
+.answer-inputs .symbol-slot{min-inline-size:0;margin:0 0 .65rem;padding:.4rem .55rem .55rem;border:1px solid #c9dacf;border-radius:.6rem}
+.symbol-slot legend{margin:0;padding:0 .2rem}
+.symbol-options{display:flex;flex-wrap:wrap;gap:.4rem}
+.symbol-options .symbol-option{position:relative;display:inline-flex;min-width:44px;max-width:100%;margin:0;padding:0;border:0;cursor:pointer}
+.symbol-option input{position:absolute;width:1px;height:1px;opacity:0}
+.symbol-option span{display:flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:.3rem .55rem;border:1px solid #8ba797;border-radius:.5rem;background:white;color:#244435;font-size:.9rem;font-weight:600}
+.symbol-option input:checked+span{border-color:#205c44;background:#205c44;color:white}
+.symbol-option input:focus-visible+span{outline:2px solid #205c44;outline-offset:2px}
+.symbol-option input:disabled+span{cursor:default}
+
 .fill-review { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-block-start: .5rem; }
 .fill-review button { min-height: 44px; max-width: 100%; white-space: normal; }
 .fill-review [role="status"] { overflow-wrap: anywhere; }
