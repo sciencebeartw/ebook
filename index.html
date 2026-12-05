@@ -12964,8 +12964,9 @@ chartHtml = `<div class="v2-bar-chart-container">${barCols}</div>`;
                     ? ((mathGuidanceStandard && mathGuidanceStandard.guidanceThreshold > 0) ? "<div class='detail-box'>" + SVG.target + " 輔導標準：" + escapeHtml(mathGuidanceStandard.guidanceThreshold) + "分</div>" : "")
                     : ((logic.mainScore !== "免試" && item.note && !isHomeworkColumnTitle((item.date || "") + (item.exam || ""))) ? "<div class='detail-box'>" + SVG.target + " 補考標準：" + escapeHtml(item.note) + "</div>" : "");
 
+                var canExpandGrade = !item.nativeHomeworkStandalone || item.nativeHomeworkChart;
                 html += `
-        <div class='score-card'${pendingOldExamAttrs}${item.nativeHomeworkSummaryKey ? " data-native-homework-key='" + escapeHtmlAttr(item.nativeHomeworkSummaryKey) + "'" : ""}${item.nativeHomeworkStandalone ? "" : " onclick='toggleCard(this)'"}>
+        <div class='score-card'${pendingOldExamAttrs}${item.nativeHomeworkSummaryKey ? " data-native-homework-key='" + escapeHtmlAttr(item.nativeHomeworkSummaryKey) + "'" : ""}${canExpandGrade ? " onclick='toggleCard(this)'" : ""}>
             <div class='class-badge'>${escapeHtml(classBadgeText)}</div>
             <div class='card-main'>
                 <div class='exam-info'><span class='exam-date'>${escapeHtml(item.date)}</span><span class='exam-name'>${buildAssessmentTitleHtml(item.exam, item.className || (gData && gData.className))}</span></div>
@@ -12976,7 +12977,7 @@ chartHtml = `<div class="v2-bar-chart-container">${barCols}</div>`;
                 ${oldScoreEditHtml}
                 <div class='chart-wrapper'>${chartHtml}</div>
             </div>
-            ${item.nativeHomeworkStandalone ? '' : "<div class='click-hint'>▼</div>"}
+            ${canExpandGrade ? "<div class='click-hint'>▼</div>" : ''}
         </div>`;
             });
             if(fastWriteGradesOnly&&window.replaceProductionGradeCards(container,html,'.score-card[data-pending-exam-anchor]',fastWritePreviousScoreContexts,fastWritePreviousMakeupContexts)){window.syncProductionVisibleGradeWatches();return;}
