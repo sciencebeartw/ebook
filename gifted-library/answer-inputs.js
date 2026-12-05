@@ -94,7 +94,9 @@
         if(isCheck(shape,i))return '<label class="answer-option"><input type="checkbox" data-slot="'+i+'"><span>'+escape(label)+'</span></label>';
         const spec=codeChoices.specFor(q.id,i);
         if(spec)return codeFields(q,label,i,spec);
-        return '<label><span>'+escape(label)+'</span><input type="text" maxlength="'+Math.min(100,Math.floor(1700/labels.length))+'" data-slot="'+i+'" autocomplete="off" spellcheck="false"></label>';
+        const unit=codeChoices.unitFor(q.id,i);
+        const caption=unit&&!label.includes(unit)?label+'（'+unit+'）':label;
+        return '<label><span>'+escape(caption)+'</span><input type="text"'+(unit?' inputmode="decimal"':'')+' maxlength="'+Math.min(100,Math.floor(1700/labels.length))+'" data-slot="'+i+'" autocomplete="off" spellcheck="false"></label>';
       }).join('')+
       (shape.paperHint?'<p class="paper-answer-hint">'+escape(shape.paperHint)+'</p>':'')+
       '<label class="earlier-answer" hidden><span>原本填寫的答案</span><textarea maxlength="2000" aria-label="原本填寫的答案"></textarea></label></fieldset>';
@@ -120,7 +122,10 @@
       if(field.classList.contains('symbol-slot'))return field.querySelector('input:checked')?.value ?? '';
       return isCheck(q.answerInputs,i)?field.checked:field.value;
     });
-    return encode(values)||element.querySelector('.earlier-answer textarea').value;
+    const edited = fields.flatMap((field, i) =>
+      field.classList.contains('code-slot') && field.dataset.original === undefined ? [i] : []
+    );
+    return encode(codeChoices.orderEquivalentSlots(q.id, values, edited))||element.querySelector('.earlier-answer textarea').value;
   }
   function submittedValues(q,answer){
     const shape=q.answerInputs;
