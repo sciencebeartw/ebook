@@ -112,6 +112,7 @@
      r.sheetStatus=g.status;
     }
     r.classScore=average||null;
+    r.firebaseClassScore=g.classScoreSource==='firebase';
     r.displayTitle=String(g.title||'');
     r.summaryTitle=text(g.title);r.state='loaded';
    }catch(_){if(epoch===generation&&revision===r.revision){r.state='unavailable';}}finally{
@@ -147,6 +148,18 @@
     exam.giftedSegmentId===record.assignment.segmentId&&date(exam.date)===record.day;
    return Boolean(record.classScore?.examId&&[exam.examId,exam.storedExamId].includes(record.classScore.examId));
   }
+  function classChart(record, displayedScore) {
+   const {distribution,count}=record.classScore||{};
+   const max=record.submission?.maxScore;
+   if(!Array.isArray(distribution)||distribution.length!==5||!Number.isFinite(max)||max<=0||
+      !distribution.every(n=>Number.isSafeInteger(n)&&n>=0)||distribution.reduce((sum,n)=>sum+n,0)!==count)return null;
+   const boundary=i=>Math.round(max*i/5*100)/100;
+   const receiptScore=record.submission.score;
+   const myBucket=Number.isFinite(receiptScore)&&String(displayedScore??'').trim()!==''&&Number(displayedScore)===receiptScore?
+    Math.min(4,Math.floor(receiptScore*5/max)):-1;
+   return {dist:distribution,labels:distribution.map((_,i)=>boundary(i)+' ~ '+boundary(i+1)),
+    myBucket,distMin:0,distMax:max,total:count};
+  }
   function recentGrades(grades) {
    if(!active)return grades;
    const attached=new Set(), relevant=[...new Set(postBindings.values())];
@@ -156,9 +169,11 @@
     attached.add(record.key);
     const average=Number.isFinite(record.classScore?.average), score=Number.isFinite(record.submission?.score)&&
      (missing(exam.score)||exam.gradeDisplayPending);
-    const awaitingFirebase=record.classScore||record.state!=='loaded';
+    const awaitingFirebase=record.firebaseClassScore||record.classScore||record.state!=='loaded';
+    const chart=classChart(record,score?record.submission.score:exam.score);
     return {...exam,nativeHomeworkSummaryKey:record.key,
      ...(awaitingFirebase?{average:average?record.classScore.average.toFixed(2):''}:{}),
+     ...(chart||{}),nativeHomeworkChart:!!chart,hideScoreDistribution:Boolean(awaitingFirebase&&!chart),
      ...(average?{gradeDisplayPending:false}:{}),
      ...(score&&record.classScore?{score:record.submission.score,gradeDisplayPending:false}:{})};
    });
@@ -168,11 +183,13 @@
     const checking=record.attemptAt===null||record.loading;
     if(!checking&&(record.state!=='loaded'||!record.classScore||
        (!Number.isFinite(record.submission?.score)&&!Number.isFinite(record.classScore.average))))continue;
+    const chart=classChart(record,record.submission?.score);
     extra.push({
      date:record.day.replaceAll('-','/')+'作業', exam:record.displayTitle||'課本作業', score:record.submission?.score ?? '',
      giftedPlanId:record.assignment.planId, giftedSegmentId:record.assignment.segmentId,
      className:record.className, homeworkMaxScore:record.submission?.maxScore, unit:'題',
      average:Number.isFinite(record.classScore?.average)?record.classScore.average.toFixed(2):'',
+     ...chart,nativeHomeworkChart:!!chart,hideScoreDistribution:!chart,
      nativeHomeworkSummaryKey:record.key, nativeHomeworkStandalone:true, nativeHomeworkChecking:checking,
     });
    }
