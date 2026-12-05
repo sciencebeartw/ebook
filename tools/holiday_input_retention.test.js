@@ -11,10 +11,12 @@ test('unsubmitted holiday score survives focus/context refresh, and resets on st
  assert.match(first,/中秋複習卷｜test/);assert.doesNotMatch(first,/假期練習卷｜test/);
  post.displayOptions.links.holidayLabel='';assert.match(c.HolidayPracticeApp.render(post),/假期練習卷｜test/);post.displayOptions.links.holidayLabel='中秋複習卷';
  const main=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');assert.ok(main.includes('我已完成本次所有作業'));assert.ok(!main.includes('我已完成一般作業'));
- dom['holiday-card-'+id]={innerHTML:first};await new Promise(r=>setImmediate(r));
+ dom['holiday-card-'+id]={innerHTML:first,contains:()=>false};await new Promise(r=>setImmediate(r));
  assert.match(dom['holiday-card-'+id].innerHTML,/我已完成，顯示答案/);assert.match(dom['holiday-card-'+id].innerHTML,/holiday-unlock-btn/);
  progress={[id]:{unlockedAt:1}};windowEvents.focus();await new Promise(r=>setImmediate(r));
- assert.doesNotMatch(dom['holiday-card-'+id].innerHTML,/holiday-score-report/);
+ assert.match(dom['holiday-card-'+id].innerHTML,/holiday-score-report/);
+ assert.doesNotMatch(c.HolidayPracticeApp.render(post,true),/holiday-score-report/);
+ assert.match(c.HolidayPracticeApp.render(post,false),/holiday-score-report/);
  assert.match(c.HolidayPracticeApp.reportFormForExam({sourceAssignmentId:id}),/holiday-score-report/);
  events.input({target:{id:'holiday-score-'+id,value:'80'}});windowEvents.focus();await new Promise(r=>setImmediate(r));assert.match(c.HolidayPracticeApp.reportFormForExam({sourceAssignmentId:id}),/value="80"/);
  c.gData.foundUserKey='two';c.HolidayPracticeApp.render(post);assert.doesNotMatch(c.HolidayPracticeApp.reportFormForExam({sourceAssignmentId:id}),/value="80"/);
@@ -33,7 +35,7 @@ test('holiday question and answer links use the shared compact science title',as
  const icons=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8').match(/const SVG = \{[\s\S]*?\n        \};/)[0];vm.runInContext(icons,c);
  vm.runInContext(fs.readFileSync(path.join(__dirname,'../holiday_practice_app.js'),'utf8'),c);
  const first=c.HolidayPracticeApp.render(post);assert.match(first,/中秋複習卷｜理化（上）第1～8章/);assert.doesNotMatch(first,/20260926-27/);
- dom['holiday-card-'+id]={innerHTML:first};await new Promise(r=>setImmediate(r));
+ dom['holiday-card-'+id]={innerHTML:first,contains:()=>false};await new Promise(r=>setImmediate(r));
  assert.match(dom['holiday-card-'+id].innerHTML,/中秋複習卷答案｜理化（上）第1～8章/);assert.doesNotMatch(dom['holiday-card-'+id].innerHTML,/20260926-27/);
 });
 
@@ -54,7 +56,7 @@ test('pending holiday card centers its deadline and omits the redundant pending 
  const c={console,Date,URL,Promise,setTimeout:()=>{},gData:{className:'class',foundUserKey:'one',grades:[]},isAdminMode:false,isDashboardDraftPreviewMode:false,isStudentPreviewMode:false,ClassSessionPlan:P,document:{addEventListener(){},getElementById:key=>dom[key],activeElement:null},addEventListener(){},doPostAction:(action,data,ok)=>ok({success:true,assignments:{[id]:post.displayOptions.holidayPractice},progress:{}})};c.window=c;vm.createContext(c);
  const icons=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8').match(/const SVG = \{[\s\S]*?\n        \};/)[0];vm.runInContext(icons,c);
  vm.runInContext(fs.readFileSync(path.join(__dirname,'../holiday_practice_app.js'),'utf8'),c);
- const first=c.HolidayPracticeApp.render(post);dom['holiday-card-'+id]={innerHTML:first};await new Promise(r=>setImmediate(r));
+ const first=c.HolidayPracticeApp.render(post);dom['holiday-card-'+id]={innerHTML:first,contains:()=>false};await new Promise(r=>setImmediate(r));
  const rendered=dom['holiday-card-'+id].innerHTML;
  assert.match(rendered,/holiday-deadline-box/);assert.match(rendered,/holiday-deadline-hint/);assert.match(rendered,/holiday-unlock-hint/);
  assert.match(rendered,/完成作答後按一下，答案會立即開啟。/);assert.doesNotMatch(rendered,/>待作答</);
@@ -68,7 +70,7 @@ test('named student preview loads the real holiday control and asks before unloc
  const c={console,Date,URL,Promise,setTimeout:()=>{},safeKey:value=>value,gData:{className:'class',foundUserKey:'one',grades:[]},isAdminMode:false,isDashboardDraftPreviewMode:false,isStudentPreviewMode:true,ClassSessionPlan:P,confirmStudentPreviewAction:async label=>{confirmCount++;assert.equal(label,'開啟假期卷答案');return true},document:{addEventListener:(n,f)=>events[n]=f,getElementById:key=>dom[key],activeElement:null},addEventListener:(n,f)=>windowEvents[n]=f,doPostAction:(action,data,ok)=>{if(action==='getHolidayPracticeContext')ok({success:true,assignments:{[id]:assignment},progress});else{unlockCount++;progress={[id]:{unlockedAt:1}};ok({success:true,progress:progress[id],answerUrl:'https://private.test/answer'});}}};c.window=c;vm.createContext(c);
  const icons=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8').match(/const SVG = \{[\s\S]*?\n        \};/)[0];vm.runInContext(icons,c);
  vm.runInContext(fs.readFileSync(path.join(__dirname,'../holiday_practice_app.js'),'utf8'),c);
- const first=c.HolidayPracticeApp.render(post);dom['holiday-card-'+id]={innerHTML:first};await new Promise(r=>setImmediate(r));
+ const first=c.HolidayPracticeApp.render(post);dom['holiday-card-'+id]={innerHTML:first,contains:()=>false};await new Promise(r=>setImmediate(r));
  assert.match(dom['holiday-card-'+id].innerHTML,/data-holiday-action="unlock"/);assert.doesNotMatch(dom['holiday-card-'+id].innerHTML,/holiday-preview-btn/);
  events.click({target:{closest:()=>({dataset:{assignment:id,holidayAction:'unlock'}})}});await new Promise(r=>setImmediate(r));
  assert.equal(confirmCount,1);assert.equal(unlockCount,1);assert.match(dom['holiday-card-'+id].innerHTML,/private\.test\/answer/);assert.doesNotMatch(dom['holiday-card-'+id].innerHTML,/再次開啟答案卷/);
@@ -77,7 +79,7 @@ test('named student preview loads the real holiday control and asks before unloc
 test('holiday practice has an independent homework field when regular homework is empty',()=>{
  const main=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
  assert.match(main,/var hasRegularHomeworkTwo = homeworkItems\.some/);
- assert.match(main,/if \(\(holidayHtml \|\| libraryButtons\) && !hasRegularHomeworkTwo\)[\s\S]{0,500}label: homeworkItems\.length \? "今日作業二" : "今日作業"/);
+ assert.match(main,/if \(\(holidayHtml \|\| libraryButtons\) && !hasRegularHomeworkTwo\)[\s\S]{0,500}label: fillGridField \? "今日作業三" : \(homeworkItems\.length \? "今日作業二" : "今日作業"/);
  assert.doesNotMatch(main,/homeworkItems\.push\(\{ key: "hw2", label: "今日作業二", val: "" \}\)/);
 });
 
@@ -89,11 +91,13 @@ test('unlocked holiday practice renders an answer-style button instead of the ol
  const c={console,Date,URL,Promise,setTimeout:()=>{},safeKey:value=>value,gData:{className:'class',foundUserKey:'one',grades:[]},isAdminMode:false,isDashboardDraftPreviewMode:false,isStudentPreviewMode:false,ClassSessionPlan:P,document:{addEventListener:(n,f)=>events[n]=f,getElementById:key=>dom[key],activeElement:null},addEventListener:(n,f)=>windowEvents[n]=f,doPostAction:(action,data,ok)=>ok({success:true,assignments:{[id]:assignment},progress})};c.window=c;vm.createContext(c);
  const icons=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8').match(/const SVG = \{[\s\S]*?\n        \};/)[0];vm.runInContext(icons,c);
  vm.runInContext(fs.readFileSync(path.join(__dirname,'../holiday_practice_app.js'),'utf8'),c);
- const first=c.HolidayPracticeApp.render(post);dom['holiday-card-'+id]={innerHTML:first};await new Promise(r=>setImmediate(r));
+ const first=c.HolidayPracticeApp.render(post);dom['holiday-card-'+id]={innerHTML:first,contains:()=>false};await new Promise(r=>setImmediate(r));
  assert.match(dom['holiday-card-'+id].innerHTML,/holiday-answer-btn/);
  assert.match(dom['holiday-card-'+id].innerHTML,/假期練習卷答案｜理化複習/);
  assert.doesNotMatch(dom['holiday-card-'+id].innerHTML,/再次開啟答案卷/);
- assert.doesNotMatch(dom['holiday-card-'+id].innerHTML,/holiday-score-report/);
+ assert.match(dom['holiday-card-'+id].innerHTML,/holiday-score-report/);
+ assert.doesNotMatch(c.HolidayPracticeApp.render(post,true),/holiday-score-report/);
+ assert.match(c.HolidayPracticeApp.render(post,false),/holiday-score-report/);
  const reportForm=c.HolidayPracticeApp.reportFormForExam({sourceAssignmentId:id});
  assert.match(reportForm,/score-report-section holiday-score-report/);
  assert.match(reportForm,/回報假期練習卷分數/);
@@ -111,7 +115,7 @@ test('unlock click immediately shows progress and swaps to the answer link witho
  vm.runInContext(fs.readFileSync(path.join(__dirname,'../holiday_practice_app.js'),'utf8'),c);
  let opened=0,navigated='';const popup={document:{body:{style:{}}},location:{replace:url=>navigated=url}};
  c.open=()=>{opened++;return popup};
- const first=c.HolidayPracticeApp.render(post);dom['holiday-card-'+id]={innerHTML:first};await new Promise(r=>setImmediate(r));
+ const first=c.HolidayPracticeApp.render(post);dom['holiday-card-'+id]={innerHTML:first,contains:()=>false};await new Promise(r=>setImmediate(r));
  events.click({target:{closest:()=>({dataset:{assignment:id,holidayAction:'unlock'}})}});
  assert.equal(opened,1);assert.equal(navigated,'');assert.equal(popup.opener,null);
  assert.match(dom['holiday-card-'+id].innerHTML,/正在開啟答案…/);

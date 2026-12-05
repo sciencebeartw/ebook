@@ -17,7 +17,7 @@ assert.equal(P.buildPendingTasks(options({grades:[{...receipt,score:0}]})).items
 assert.equal(P.buildPendingTasks(options({homeworkDone:{}})).items[0].kind,'homework_done');
 for (const reportScore of [false,undefined]) assert.equal(P.buildPendingTasks(options({posts:[{...post,displayOptions:{homeworkAnswers:[{...answer,reportScore}]}}]})).items.length,0,'answer only unchanged');
 const edited={...post,displayOptions:{homeworkAnswers:[{...answer,reportScore:true,reportProvisioned:false}]}};
-assert.equal(P.buildPendingTasks(options({posts:[edited]})).items.length,0,'not provisioned must not ask for impossible score');
+assert.equal(P.buildPendingTasks(options({posts:[edited]})).items.length,1,'Firebase can accept the report before Sheet provisions the column');
 const normal=P.buildPendingTasks(options()),itemKey=normal.items[0].skipIdentity.itemKey;
 assert.equal(P.buildPendingTasks(options({pendingPolicy:{...options().pendingPolicy,skippedItemKeys:{[itemKey]:true}}})).items.length,0);
 console.log('student report pending: yellow/red, successful receipt, zero, class isolation, answer-only and skip tests passed');

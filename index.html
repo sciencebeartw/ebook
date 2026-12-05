@@ -5093,10 +5093,10 @@ html { background: #f3faf6; } #splash-status { margin: 22px 0 0; color: #315c44;
     <script src="assessment_labels.js?v=20261118_grade_status"></script>
     <script src="assessment_naming.js?v=20261109_practice_label"></script>
     <script src="class_session_plan.js?v=extra-lessons-20261108"></script>
-    <script src="homework_report_status.js?v=20261011-pending1"></script>
+    <script src="homework_report_status.js?v=20261205-firebase-receipt"></script>
     <script src="homework_answers_contract.js?v=20261011-report1"></script>
     <script src="homework_answers_app.js?v=20261109_practice_label"></script>
-    <script src="holiday_practice_app.js?v=20261109_practice_label"></script>
+    <script src="holiday_practice_app.js?v=20261205-firebase-receipt"></script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 
   <!-- Firebase SDK -->
@@ -8580,8 +8580,10 @@ async function sendProductionStudentReport(action,payload,send) {
                 var holidayExamAnchor = holidayExamAnchors.find(function(element) {
                     return pendingTargetMatchesExam(element, target) || pendingTargetMatchesHolidayAssignment(element, target);
                 });
-                if (!holidayExamAnchor) return null;
-                return holidayExamAnchor.querySelector('[data-holiday-score-report]') || holidayExamAnchor;
+                var holidayReport = holidayExamAnchor && holidayExamAnchor.querySelector('[data-holiday-score-report]');
+                var holidayCard = postAnchor && /^holiday_[a-zA-Z0-9_-]+$/.test(target.assignmentId || '') &&
+                    document.getElementById('holiday-card-' + target.assignmentId);
+                return holidayReport || holidayCard && holidayCard.querySelector('[data-holiday-score-report]') || holidayExamAnchor || null;
             }
             if (target.section === 'makeup-result') {
                 var reportAnchors = Array.prototype.slice.call(examRoot.querySelectorAll('[data-pending-makeup-result-anchor]'));
@@ -12295,7 +12297,12 @@ async function sendProductionStudentReport(action,payload,send) {
                 };
 
                 var homeworkItems = getPostHomeworkItems(post);
-                var holidayHtml = HolidayPracticeApp.render(post);
+                var holidayAssignment = getDailyPostDisplayOptions(post).holidayPractice;
+                var hasHolidayGradeCard = Boolean(holidayAssignment && fastWriteHistoryOnly !== true && examCards.some(function(item) {
+                    return item.main && !item.main.gradeDisplayPending && ClassSessionPlan.isSelfMarked(item.main) &&
+                        item.main.sourceAssignmentId === holidayAssignment.assignmentId;
+                }));
+                var holidayHtml = HolidayPracticeApp.render(post, hasHolidayGradeCard);
                 var hasRegularHomeworkTwo = homeworkItems.some(function(item) { return item.key === "hw2"; });
                 var postSourceClassName = getStudentActionPostSourceClassName(post, gData && gData.className);
                 var fillGridPdfUrl = getDailyPostFillGridPdfUrl(post, postSourceClassName);
@@ -12834,7 +12841,7 @@ async function sendProductionStudentReport(action,payload,send) {
                 var feedbackHtml = "<div class='feedback-section'>" + learningReportHtml + "<div class='section-title'>" + SVG.chat + "留言內容</div><div id='history-" + safeDateId + "'>" + historyHtml + "</div>" + godStickerAdjustmentHtml + adminDirectHtml + studentInputHtml + "</div>"; var headerTitle = buildDailyPostHeaderTitle(post, SVG.calendar); var sessionBadge = buildDailyPostSessionBadge(post); var transferBadge = post.isTransferFormerClass ? "<span class='post-transfer-badge'>轉班前紀錄｜" + escapeHtml(post.sourceClassName || "原班") + "</span>" : ""; var pendingPostAttrs = " data-pending-post-anchor='1' data-post-id='" + escapeHtmlAttr(post.dailyPostId || post.id || '') + "' data-source-class-key='" + escapeHtmlAttr(post.sourceClassKey || post.storedClassKey || '') + "' data-stored-class-key='" + escapeHtmlAttr(post.storedClassKey || '') + "' data-post-date='" + escapeHtmlAttr(post.date || '') + "'"; html += "<div class='post-card-wrapper'" + pendingPostAttrs + "><div class='post-card'><div class='post-header'><span class='post-header-main'>" + headerTitle + sessionBadge + transferBadge + "</span></div>" + gradeHtml + "<div class='content-section'><div class='section-title'>" + SVG.megaphone + "聯絡事項</div>" + contentHtml + supplementalInfoHtml + "</div>" + feedbackHtml + "</div></div>";
 
             });
-            if(fastWriteHistoryOnly==='grades'){if(window.replaceProductionGradeCards(container,html,'.grade-section[data-pending-exam-anchor]',fastWritePreviousScoreContexts,fastWritePreviousMakeupContexts)){window.syncProductionVisibleGradeWatches();return;}fastWriteHistoryOnly=false;}
+            if(fastWriteHistoryOnly==='grades'){if(window.replaceProductionGradeCards(container,html,'.grade-section[data-pending-exam-anchor]',fastWritePreviousScoreContexts,fastWritePreviousMakeupContexts)){HolidayPracticeApp.syncReportPlacement();window.syncProductionVisibleGradeWatches();return;}fastWriteHistoryOnly=false;}
             if (fastWriteHistoryOnly === 'god-native-feedback') {
                 window.replaceProductionGradeCards(container, html, '.grade-section[data-pending-exam-anchor]', fastWritePreviousScoreContexts, fastWritePreviousMakeupContexts);
             }

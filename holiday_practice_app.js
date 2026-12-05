@@ -1,11 +1,11 @@
 (function(root) {
     'use strict';
-    var P = root.ClassSessionPlan, contexts = {}, pending = {}, posts = {}, answers = {}, answerVersions = {}, answerLoads = {}, busy = {}, scoreDrafts = {}, acceptedProgress = {};
+    var P = root.ClassSessionPlan, contexts = {}, pending = {}, posts = {}, reportGradeCards = {}, answers = {}, answerVersions = {}, answerLoads = {}, busy = {}, scoreDrafts = {}, acceptedProgress = {};
     function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function(c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
     function className(post) { return post.storedClassName || post.sourceClassName || post.className || gData.className; }
     function owner() { return gData ? [gData.className, gData.foundUserKey || gData.studentName].join('/') : ''; }
     var currentOwner = '';
-    function resetOwner() { if (owner() !== currentOwner) { contexts = {}; pending = {}; posts = {}; answers = {}; answerVersions = {}; answerLoads = {}; busy = {}; scoreDrafts = {}; acceptedProgress = {}; currentOwner = owner(); } }
+    function resetOwner() { if (owner() !== currentOwner) { contexts = {}; pending = {}; posts = {}; reportGradeCards = {}; answers = {}; answerVersions = {}; answerLoads = {}; busy = {}; scoreDrafts = {}; acceptedProgress = {}; currentOwner = owner(); } }
     function api(action, payload) {
         return new Promise(function(resolve, reject) { doPostAction(action, payload, function(result) {
             if (!result || !result.success) { var error = new Error(result && result.msg || '送出尚未完成，請稍後重試'); error.code = result && result.code; reject(error); }
@@ -69,7 +69,8 @@
         } else {
             text += '<div class="holiday-unlock-actions"><button type="button" class="btn-link holiday-answer-btn' + colorClass + '" data-holiday-action="answer" data-assignment="' + esc(id) + '"' + (busy[id] ? ' disabled aria-busy="true"' : '') + '>' + SVG.document + (busy[id] ? '正在取得答案…' : linkHtml(post, a, true)) + '</button></div>';
         }
-        return text + (label ? '<div class="holiday-progress-hint' + (state === 'missing' ? ' is-missing' : '') + '" role="status">' + esc(label) + '</div>' : '');
+        return text + (label ? '<div class="holiday-progress-hint' + (state === 'missing' ? ' is-missing' : '') + '" role="status">' + esc(label) + '</div>' : '') +
+            (!reportGradeCards[id] ? reportFormForExam({sourceAssignmentId:id}) : '');
     }
 
     function reportFormForExam(exam) {
@@ -85,7 +86,7 @@
     function redraw(id) {
         var post = posts[id], target = document.getElementById('holiday-card-' + id);
         if (post && target) {
-            var focused = document.activeElement && document.activeElement.id === 'holiday-score-' + id;
+            var focused = target.contains(document.activeElement) && document.activeElement.id === 'holiday-score-' + id;
             target.innerHTML = body(post);
             var input = document.getElementById('holiday-score-' + id);
             if (focused && input) input.focus({ preventScroll: true });
@@ -223,17 +224,30 @@
     });
     root.addEventListener('focus', function() { Object.values(posts).forEach(function(post) { load(post, true).catch(function() {}); }); });
     root.HolidayPracticeApp = {
-        render: function(post) {
+        render: function(post, hasReportGradeCard) {
             resetOwner();
             var a = P.options(post).holidayPractice;
             if (a && !a.assignmentId && isDashboardDraftPreviewMode) { a.assignmentId = 'holiday_preview'; }
             if (!a || a.draft || !/^holiday_[a-zA-Z0-9_-]+$/.test(a.assignmentId || '')) return '';
             posts[a.assignmentId] = post;
+            reportGradeCards[a.assignmentId] = Boolean(hasReportGradeCard);
             load(post).catch(function(err) {
                 var target = document.getElementById('holiday-card-' + a.assignmentId);
                 if (target) { var status = document.createElement('p'); status.textContent = '回報狀態暫時無法讀取：' + err.message; target.appendChild(status); }
             });
             return '<div id="holiday-card-' + esc(a.assignmentId) + '" data-holiday-card="1">' + body(post) + '</div>';
+        },
+        syncReportPlacement: function() {
+            Object.keys(posts).forEach(function(id) {
+                var card = document.getElementById('holiday-card-' + id);
+                if (!card) return;
+                var fallback = card.querySelector('[data-holiday-score-report]');
+                var input = document.querySelector('.grade-section [id="holiday-score-' + id + '"]');
+                var shouldShow = !input && Boolean(reportFormForExam({sourceAssignmentId:id}));
+                if (Boolean(fallback) === shouldShow) return;
+                reportGradeCards[id] = !shouldShow;
+                redraw(id);
+            });
         },
         contextMap: function() { return contexts; },
         reportFormForExam: reportFormForExam,

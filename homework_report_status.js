@@ -30,7 +30,7 @@
                 .find(function(m) { return m[2] === a.questionUrl; });
         }
         return opts.homeworkAnswers.filter(function(a) {
-            return a && a.reportScore === true && a.reportProvisioned === true && /^[a-zA-Z0-9_-]{8,80}$/.test(a.id || '') &&
+            return a && a.reportScore === true && /^[a-zA-Z0-9_-]{8,80}$/.test(a.id || '') &&
                 ['hw1', 'hw2'].includes(a.slot) && typeof a.questionUrl === 'string' &&
                 paper(a);
         }).map(function(a) {
