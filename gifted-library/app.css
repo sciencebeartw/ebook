@@ -21,6 +21,20 @@
 .symbol-option input:focus-visible+span{outline:2px solid #205c44;outline-offset:2px}
 .symbol-option input:disabled+span{cursor:default}
 
+.code-slot .code-row{min-inline-size:0;margin:.25rem 0 .6rem;padding:.45rem 0 0;border:0;border-block-start:1px solid #dce7df}
+.code-row legend{font-size:.9rem}
+.code-limit,.code-limit-error{margin:0 0 .35rem;color:#4c6255;font-size:.85rem}
+.code-limit-error:empty{display:none}
+.code-limit-error{color:#9d3027}
+.symbol-options .code-check-option{align-items:stretch}
+.code-check-option input{position:absolute;z-index:1;inset:.95rem auto auto .55rem;width:1rem;height:1rem;margin:0;opacity:1;accent-color:#205c44;pointer-events:none}
+.code-check-option input:checked{accent-color:white}
+.code-check-option span{padding-inline-start:1.85rem;min-width:3.35rem}
+@media(max-width:480px){.code-row [data-limit]{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.code-row .code-check-option span{inline-size:100%}}
+.answer-inputs .previous-code{display:flex;align-items:center;margin:.5rem 0 0;overflow-wrap:anywhere}
+.answer-inputs .previous-code[hidden]{display:none}
+
+
 .fill-review { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-block-start: .5rem; }
 .fill-review button { min-height: 44px; max-width: 100%; white-space: normal; }
 .fill-review [role="status"] { overflow-wrap: anywhere; }
