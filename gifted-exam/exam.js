@@ -80,8 +80,9 @@
     const option = unit.options.find(item => item.id === answers[unit.id]);
     const references = unit.options.filter(item => row?.correctOptionIds?.includes(item.id)).map(item => item.originalLabel + '　' + item.text);
     const choice = unit.type === 'single';
+    const structured = window.BearQuizInputs?.isChoice(unit.quizField);
     const review = row?.aiReview;
-    const canRequestCorrection = kind === 'quiz' && !choice && row?.status === 'wrong' && review === 'appeal' && !row.teacherAppeal;
+    const canRequestCorrection = kind === 'quiz' && !choice && (row?.paperCorrectionAvailable || (row?.status === 'wrong' && review === 'appeal')) && !row.teacherAppeal;
     const notifyPending = review === 'credited' && row.aiReceipt === 'pending';
     const askAI = review === 'available' || review === 'working' || notifyPending;
     const appeal = row?.teacherAppeal;
@@ -90,13 +91,13 @@
       review === 'appeal' ? '這次複判未補分。若你認為原答案符合題意，可以請老師判斷。' :
       review === 'working' ? '這一格正在複判。' : '';
     const content = byId('questionCard');
-    const options = choice ? '<fieldset id="examOptions"><legend>' + (result ? '作答選項' : '選一個答案') + '</legend>' + unit.options.map(item =>
+    const options = structured ? '<div id="structuredAnswer" class="quiz-field"></div>' : choice ? '<fieldset id="examOptions"><legend>' + (result ? '作答選項' : '選一個答案') + '</legend>' + unit.options.map(item =>
       '<label class="option"><input type="radio" name="answer" value="' + escape(item.id) + '"' + (answers[unit.id] === item.id ? ' checked' : '') +
       (result ? ' disabled' : '') + '><strong>' + escape(item.originalLabel) + '</strong><span class="exam-option-copy">' +
       (blocks(item.blocks, parent?.names, true) || rich(item.text, parent?.names)) + '</span></label>').join('') + '</fieldset>' :
       '<label>你的答案<input type="text" maxlength="1000" name="answer" value="' + escape(answers[unit.id]) + '"' + (result ? ' disabled' : '') + '></label>';
-    const appealForm = canRequestCorrection ? '<button type="button" id="requestCorrection" aria-expanded="false" aria-controls="appealForm">申請老師判斷</button>' +
-      '<form id="appealForm" class="exam-appeal" hidden><label for="appealReason">申請理由</label><textarea id="appealReason" rows="5" maxlength="1000" required placeholder="請說明你的原答案為什麼符合題意。"></textarea>' +
+    const appealForm = canRequestCorrection ? '<button type="button" id="requestCorrection" aria-expanded="false" aria-controls="appealForm">' + (row.paperCorrectionAvailable ? '申請紙本誤填更正' : '申請老師判斷') + '</button>' +
+      '<form id="appealForm" class="exam-appeal" hidden><label for="appealReason">申請理由</label><textarea id="appealReason" rows="5" maxlength="1000" required placeholder="' + (row.paperCorrectionAvailable ? '請說明紙本答案及輸入時的誤填情況。' : '請說明你的原答案為什麼符合題意。') + '"></textarea>' +
       '<button type="submit" class="primary">送出審核申請</button> <button type="button" id="cancelAppeal">取消</button><p role="status" id="appealStatus"></p></form>' : '';
     const appealDetails = appeal ? '<p>申請理由　' + escape(appeal.reason) + '</p>' +
       (appeal.note ? '<p>老師說明　' + escape(appeal.note) + '</p>' : '') +
@@ -160,6 +161,8 @@
       });
     }
 
+    if (structured) window.BearQuizInputs.bind(byId('structuredAnswer'),unit.quizField,
+      answers[unit.id],Boolean(result),value=>save(unit.id,value),escape);
     if (!result) content.querySelectorAll('[name="answer"]').forEach(input => {
       input.addEventListener(choice ? 'change' : 'input', () => save(unit.id, input.value));
     });
@@ -246,7 +249,9 @@
     byId('examTitle').textContent = (transport.independentTrial ? 'AI 複判獨立測試卷' : labels[kind]) + '｜' + paper.title;
     byId('examLead').textContent = '可先印題目卷，在這裡依序填答。交卷後系統會自動回報' + transport.reportType + '，你可以逐題訂正。';
     if (transport.independentTrial) byId('examLead').textContent = '本卷單獨記錄。交卷後可點選填充題申請複判，老師會在這堂聯絡簿收到測試分數。';
-    if (kind === 'quiz' && (transport.aiFill || transport.independentTrial || transport.openIndependentTrial)) {
+    if (paper.units.some(unit=>unit.quizField)) {
+      byId('confirmSubmission').querySelector('p').textContent = '這份考卷只能交卷一次。交卷後可逐題訂正，有等義疑問或紙本誤填時可依各題顯示的方式申請。';
+    } else if (kind === 'quiz' && (transport.aiFill || transport.independentTrial || transport.openIndependentTrial)) {
       byId('confirmSubmission').querySelector('p').textContent = '這份考卷只能交卷一次。已填答的填充題若被判錯，可先申請 AI 複判。複判後仍有疑義，再申請老師判斷。';
     }
     if (paper.questionPdf) download(byId('questionPdf'),'media',{token:paper.questionPdf},(transport.title || labels[kind])+'題目卷');
