@@ -67,17 +67,20 @@
   };
  }
  function appendPaperCorrection(container, item, question) {
-  if(mock||transport.readOnly||!['blanks','mixed'].includes(question.answerInputs?.mode))return;
+  if(transport.readOnly||!(mock?['single','multiple'].includes(question.type):['blanks','mixed'].includes(question.answerInputs?.mode)))return;
   const {chapterId,revision}=content, questionId=question.id, generation=epoch;
-  const labels=question.answerInputs.labels;
-  const original=inputs.submittedValues(question,item.answer??content.answers?.[question.id]);
+  const raw=item.answer??content.answers?.[question.id];
+  const labels=mock?['整題']:question.answerInputs.labels;
+  const selected=mock&&Array.isArray(raw)?question.options.map(option=>option.id).filter(id=>raw.includes(id)):raw;
+  const original=mock?[GiftedLibraryResultGrid.choiceText(question,selected)]:inputs.submittedValues(question,raw);
   if(!original)return;
   const paperStatuses=item.paperStatuses||{};
-  const eligible=labels.map((label,slot)=>({label,slot})).filter(({slot})=>
-   typeof original[slot]==='string'&&typeof item.referencePositions?.[slot]==='string'&&item.scoredSlots?.[slot]!=='correct'&&!paperStatuses[slot]);
+  const eligible=labels.map((label,slot)=>({label,slot})).filter(({slot})=>!paperStatuses[slot]&&
+   (mock?['wrong','blank'].includes(item.outcome):
+    typeof original[slot]==='string'&&typeof item.referencePositions?.[slot]==='string'&&item.scoredSlots?.[slot]!=='correct'));
   for(const [slot,status] of Object.entries(paperStatuses)){
    const line=document.createElement('p');
-   line.textContent=labels[slot]+' · '+(status==='approved'?'老師已核准更正，依紙本計分':'老師未核准這次更正');
+   line.textContent=(mock?'':labels[slot]+' · ')+(status==='approved'?'老師已核准更正，依紙本計分':'老師未核准這次更正');
    container.append(line);
   }
   if(!eligible.length)return;
@@ -86,8 +89,8 @@
   const send=document.createElement('button'),status=document.createElement('p');
   open.type='button';open.textContent='申請更正誤填答案';open.setAttribute('aria-expanded','false');
   field.textContent='誤填的小題';for(const {label,slot} of eligible)select.add(new Option(label,slot));
-  field.append(select);reasonLabel.textContent='紙本原答與更正原因';reason.required=true;reason.maxLength=500;
-  reason.placeholder='例如：紙本原先寫 △，線上誤填 ○。';reasonLabel.append(reason);
+  field.append(select);field.hidden=mock;reasonLabel.textContent='紙本原答與更正原因';reason.required=true;reason.maxLength=500;
+  reason.placeholder=mock?'例如：紙本原先選④，線上誤選③。':'例如：紙本原先寫 △，線上誤填 ○。';reasonLabel.append(reason);
   send.type='submit';send.textContent='送出誤填更正申請';status.setAttribute('role','status');
   form.className='fill-appeal';form.hidden=true;form.append(field,reasonLabel,send,status);container.append(open,form);
   open.onclick=()=>{form.hidden=!form.hidden;open.setAttribute('aria-expanded',String(!form.hidden));if(!form.hidden)reason.focus();};
@@ -102,7 +105,8 @@
    const {slot}=selected;
    const label=question.sourceTitle?.split('｜').at(-1)?.trim()||question.label;
    const marker='[book-copy:'+chapterId+':'+revision+':'+questionId+':'+slot+']';
-   const message=['【複習題本誤填答案更正】'+content.label+'｜'+label+'｜'+labels[slot],marker,
+   const book=mock?'模擬試題':'複習題本';
+   const message=['【'+book+'誤填答案更正】'+content.label+'｜'+label+(mock?'':'｜'+labels[slot]),marker,
     '原答：'+(original[slot]||'（留白）'),'申請理由：'+why].join('\n');
    send.disabled=true;reason.readOnly=true;select.disabled=true;open.disabled=true;status.textContent='正在送出…';
    try{

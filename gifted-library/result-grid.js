@@ -115,7 +115,10 @@
       }else{
         const ref=item.acceptedAnswers?.length?choiceText(q,item.acceptedAnswers,' 或 '):choiceText(q,item.correctAnswers);
         const original=choiceText(q,raw);
-        const line=answerLine(item.outcome,original||(item.outcome==='blank'?'留白':'原答未提供'),ref||item.expected);
+        const paperApproved=item.paperStatuses?.[0]==='approved';
+        const line=answerLine(item.outcome,paperApproved?(ref||item.expected):
+          original||(item.outcome==='blank'?'留白':'原答未提供'),ref||item.expected);
+        if(paperApproved)line.append(el('small','已核准更正 · 線上原答 '+(original||'留白')));
         if(item.answerKeyUpdated)line.append(el('small','依修訂答案可給分，原成績保留'));
         button.dataset.state=item.outcome;
         button.append(line);
@@ -133,5 +136,5 @@
       info.line.replaceWith(updated);info.line=updated;
     };
   }
-  window.GiftedLibraryResultGrid={render};
+  window.GiftedLibraryResultGrid={render,choiceText};
 })();

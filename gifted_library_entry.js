@@ -136,7 +136,7 @@
   saved.requestedTarget=null;close();session=saved;opener=trigger||document.activeElement;scrollY=root.scrollY||0;document.body.style.setProperty('--gl-scroll',-scrollY+'px');document.documentElement.classList.add('gl-open');
   overlay=document.createElement('section');overlay.className='gl-overlay';overlay.setAttribute('aria-label',target==='mock'?'模擬試題':'複習題本');
   const back=document.createElement('button');back.type='button';back.textContent='返回聯絡簿';back.onclick=async()=>{if(frame?.contentWindow?.GiftedLibraryPage?.dirty()){if(!await root.swalConfirm('返回聯絡簿','尚未送出的答案已保留在此裝置，下次可繼續填寫。'))return;}close();};
-  frame=document.createElement('iframe');frame.title=target==='mock'?'模擬試題':'複習題本';const url=new URL('gifted-library/index.html',location.href);url.searchParams.set('target',target);url.searchParams.set('v','20261205-choice-count-audit');overlay.append(back,frame);document.body.append(overlay);
+  frame=document.createElement('iframe');frame.title=target==='mock'?'模擬試題':'複習題本';const url=new URL('gifted-library/index.html',location.href);url.searchParams.set('target',target);url.searchParams.set('v','20261210-paper-approval');overlay.append(back,frame);document.body.append(overlay);
   if(saved.useCalendar)watchFrame(frame,url);
   frame.src=url.href;back.focus();unsubscribe=saved.auth.onAuthStateChanged(u=>{if(u?.uid!==saved.uid)close(true);});return true;
  }
@@ -165,10 +165,23 @@
    async requestTeacherReview({chapterId,revision,questionId,slot,message,kind}){
     valid();
     if(own.readOnly||frame?.contentWindow!==caller)throw Error('TEACHER_VIEW_READ_ONLY');
-    const dates=(own.calendar?.reviews||[]).filter(r=>r.chapterId===chapterId && opening(r.date)<=serverTime(own.calendar));
-    const assigned=dates.find(r=>r.date===opener?.closest?.('.gl-calendar-post')?.dataset.glDate)||dates.at(-1);
-    if(!assigned)throw Error('這一章的聯絡簿日期暫時無法確認，請重新開啟題本。');
     const paperCorrection=kind==='paperCorrection';
+    const mockCorrection=paperCorrection && /^grb-mock-\d{1,2}$/.test(chapterId);
+    const openedDate=opener?.closest?.('.gl-calendar-post')?.dataset.glDate;
+    let targetDate;
+    if(own.calendar){
+     const now=serverTime(own.calendar);
+     if(mockCorrection){
+      const posts=Array.from(document.querySelectorAll('.gl-calendar-post')).filter(({dataset})=>
+       dataset.glClass===own.className && Number(dataset.glPublishAt)<=now &&
+       mockPostIsOpen(dataset.glDate,own.calendar.mockOpensAt,now));
+      targetDate=posts.find(post=>post.dataset.glDate===openedDate)?.dataset.glDate||posts[0]?.dataset.glDate;
+     }else{
+      const dates=own.calendar.reviews.filter(r=>r.chapterId===chapterId && opening(r.date)<=now);
+      targetDate=(dates.find(r=>r.date===openedDate)||dates.at(-1))?.date;
+     }
+    }
+    if(!targetDate)throw Error('聯絡簿日期暫時無法確認，請從聯絡簿重新開啟。');
     const marker='['+(paperCorrection?'book-copy':'book-review')+':'+chapterId+':'+revision+':'+questionId+':'+slot+']';
     if(!Number.isSafeInteger(slot)||slot<0||String(message).split('\n')[1]!==marker)throw Error('無法確認這一格，請重新開啟題本再申請。');
     if(own.studentPreview && !await root.confirmStudentPreviewAction(paperCorrection?'送出誤填更正申請':'送出填充題老師覆判申請'))return false;
@@ -176,7 +189,7 @@
     const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(identity)));
     const clientRequestId=(paperCorrection?'book_copy_':'book_review_')+Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('');
     valid();
-    await new Promise((resolve,reject)=>root.sendFeedback('',assigned.date.replaceAll('-','/'),'學生留言',message,resolve,
+    await new Promise((resolve,reject)=>root.sendFeedback('',targetDate.replaceAll('-','/'),'學生留言',message,resolve,
      ()=>reject(Error('送出結果待確認，請用原理由重試。')),true,{sourceClassName:own.className,clientRequestId}));
     return true;
    },

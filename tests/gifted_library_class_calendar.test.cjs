@@ -6,14 +6,17 @@ function fixture(className,date,reviewDate,options={}){
  const slots=['2026-11-07','2026-11-14','2026-11-21','2026-11-22','2026-11-28'].map(day=>slot(className,day));
  if(options.onlyOld)slots.splice(2);
  const transferred=slot(className.includes('週六')?'115小六資優自然週日晚上班':'115小六資優自然週六上午班','2026-11-21');slots.push(transferred);
- const opened=[];
- const element=()=>({setAttribute(){},append(){},before(){},focus(){},remove(){}});
- const document={createElement:element,getElementById:()=>welcome,querySelectorAll:()=>slots,addEventListener(){},documentElement:{classList:{remove(){},add(){}}},body:{append(section){opened.push(section);},style:{removeProperty(){},setProperty(){}}}};
+ const opened=[], sent=[];
+ const onFeedback=(...args)=>{sent.push(args.slice(0,4));args[4]();};
+ const clickHandlers={};
+ const element=tag=>({contentWindow:tag==='iframe'?{}:undefined,setAttribute(){},append(){},before(){},focus(){},remove(){}});
+ const document={createElement:element,getElementById:()=>welcome,querySelectorAll:()=>slots,addEventListener(name,handler){clickHandlers[name]=handler;},documentElement:{classList:{remove(){},add(){}}},body:{append(section){opened.push(section);},style:{removeProperty(){},setProperty(){}}}};
  const auth={currentUser:{uid:'demo',getIdToken:async()=>'fixture'},onAuthStateChanged:()=>()=>{}},location=new URL('https://example.invalid/ebook/'+(options.query||''));
  const config={window:{}};vm.runInNewContext(fs.readFileSync(require.resolve('../gifted_library_policy.js'),'utf8'),config);
  const policy=config.window.GIFTED_LIBRARY_POLICY;
- const root={GIFTED_LIBRARY_POLICY:policy},calls=[];
- vm.runInNewContext(code,{window:root,document,Date,URL,URLSearchParams,location,performance:{now:()=>0},AbortController,clearTimeout(){},setTimeout(){},fetch:async(url,requestOptions)=>{
+ const root={GIFTED_LIBRARY_POLICY:policy,sendFeedback:onFeedback},calls=[];
+ const {webcrypto:crypto}=require('node:crypto');
+ vm.runInNewContext(code,{window:root,document,Date,URL,URLSearchParams,location,crypto,TextEncoder,performance:{now:()=>0},AbortController,clearTimeout(){},setTimeout(){},fetch:async(url,requestOptions)=>{
   calls.push(JSON.parse(requestOptions.body).action);
   return {ok:true,json:async()=>({classId:className,serverNow:Date.parse(date+'T'+(options.time||'20:00:00')+'+08:00'),mockOpensAt:policy.mockOpensAtByClass[className],earlyAccess:null,reviews:options.reviews||[{chapterId:'grb-chapter-05',date:reviewDate,label:'聲音'}]})};
  }});
@@ -25,7 +28,19 @@ function fixture(className,date,reviewDate,options={}){
   s.dataset.glPublishAt=html.match(/data-gl-publish-at="([^"]+)"/)[1];
  }
  api.ready({auth,teacherView:options.view===true,mode:options.view?'student_preview':'',result:{className,studentName:'一般學生'}});
- return {api,calls,slots,transferred,welcome,opened,visible:()=>slots.filter(s=>s.innerHTML).map(s=>s.dataset.glDate)};
+ function openMock(post){
+  const link={dataset:{giftedLibrary:'mock'},closest:selector=>selector==='.gl-calendar-post'?post:null};
+  clickHandlers.click({button:0,target:{closest:()=>link},preventDefault(){}});
+  return api.getTransport(lastFrame.contentWindow);
+ }
+ let lastFrame;
+ const create=document.createElement;
+ document.createElement=tag=>{
+  const node=create(tag);
+  if(tag==='iframe')lastFrame=node;
+  return node;
+ };
+ return {api,calls,slots,transferred,welcome,opened,sent,openMock,visible:()=>slots.filter(s=>s.innerHTML).map(s=>s.dataset.glDate)};
 }
 for(const [day,classDate] of [['週六上午','2026-11-21'],['週日下午','2026-11-22']]){
  test(day+'的一般學生依伺服器日期開放，只使用自己班的聯絡簿',async()=>{
@@ -102,4 +117,21 @@ test('儲存的題本連結等同班當週貼文出現，只開啟一次',async(
  f.slots.push({dataset:{glClass:cls,glDate:date,glPublishAt:String(Date.parse(date+'T09:00:00+08:00'))},innerHTML:''});
  f.api.refreshPostSlots();assert.equal(f.opened.length,1);assert.equal(f.welcome.hidden,true);
  f.api.refreshPostSlots();assert.equal(f.opened.length,1);
+});
+
+test('模擬誤填更正送回本班已發布的模擬入口日期',async()=>{
+ const cls='115小六資優自然週六上午班';
+ const f=fixture(cls,'2026-11-28','2026-11-28');
+ await new Promise(setImmediate);
+ const transport=f.openMock(f.slots[2]);
+ const chapterId='grb-mock-2',revision='a'.repeat(64),questionId='grb_mock_2_mc_005',slot=0;
+ const message='【模擬試題誤填答案更正】模擬試題第2回\n[book-copy:'+chapterId+':'+revision+':'+questionId+':0]\n原答：①、③';
+ assert.equal(await transport.requestTeacherReview({chapterId,revision,questionId,slot,message,kind:'paperCorrection'}),true);
+ assert.deepEqual(f.sent,[['','2026/11/21','學生留言',message]]);
+ assert.deepEqual(f.calls,['entryCalendar']);
+ const early=fixture(cls,'2026-11-21','2026-11-21',{time:'08:59:59'});
+ await new Promise(setImmediate);
+ await assert.rejects(early.openMock(early.slots[2]).requestTeacherReview(
+  {chapterId,revision,questionId,slot,message,kind:'paperCorrection'}),/聯絡簿日期暫時無法確認/);
+ assert.equal(early.sent.length,0);
 });
