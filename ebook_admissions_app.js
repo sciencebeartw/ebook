@@ -2,6 +2,7 @@
     "use strict";
     const doc = root.document;
     const title = "升國中考試資訊";
+    const listHash = "#admissions";
     const notice = "山熊提供升學資訊整理。報名資格、日期與辦法請以官方最新公告為準。如有疑問，請直接洽詢主辦學校或教育主管機關。";
     const documentLabels = {
         pending: "正式簡章待公布",
@@ -76,25 +77,13 @@
 
     function home() {
         const target = el("ebookAdmissionsEntry");
-        const entries = list?.exams.filter(exam => exam.available) || [];
-        target.hidden = !request || (!entries.length && !homeMessage);
+        target.hidden = !request || (!list?.exams.some(exam => exam.available) && !homeMessage);
         target.innerHTML = "";
         entryButton = null;
         if (target.hidden) return;
-        const latest = entries.reduce((best, exam) =>
-            !best || exam.updatedAt > best.updatedAt ? exam : best, null);
         const subtitle = list ? list.year + " 學年度｜資優鑑定・入學考試" : "資優鑑定・入學考試";
-        const current = entries.find(exam => {
-            const remaining = time(exam.registrationEnd) - (Date.now() + offset);
-            return time(exam.registrationStart) <= Date.now() + offset && remaining > 0 && remaining <= 3 * dayMs;
-        });
-        const currentMessage = current ? current.title + "｜" + registrationStatus(current, Date.now() + offset) : "";
-        const headline = currentMessage || latest?.headline || "";
-        const checked = latest?.checkedAt ? "｜" + dateLabel(latest.checkedAt).slice(5, 10) + " 查核" : "";
-        const text = homeMessage || (headline && headline + checked);
         target.innerHTML = '<button type="button" class="er-entry er-entry--review" data-admissions-action="open"><span class="er-entry-copy"><strong>' +
             title + '</strong><small>' + escape(subtitle) + '</small>' +
-            (text ? '<small>' + escape(text) + '</small>' : "") +
             '</span><span class="er-entry-action"><span>查看資訊</span><span aria-hidden="true">→</span></span></button>';
         entryButton = target.firstElementChild;
     }
@@ -154,9 +143,23 @@
     }
 
     function navigate(path) {
-        const hash = "#admissions" + (path ? "/" + path : "");
-        if (root.location.hash === hash) route();
-        else root.location.hash = hash;
+        const hash = path ? listHash + "/" + path : listHash;
+        if (root.location.hash !== hash) {
+            root.history.pushState({ ...root.history.state, ebookAdmissionsFrom: root.location.hash }, "", hash);
+        }
+        route();
+    }
+
+    function back() {
+        const parent = root.location.hash === listHash ? "" : listHash;
+        const { ebookAdmissionsFrom, ...state } = root.history.state || {};
+        if (ebookAdmissionsFrom === parent) {
+            el("ebookAdmissionsBack").disabled = true;
+            root.history.back();
+            return;
+        }
+        root.history.replaceState(state, "", root.location.pathname + root.location.search + parent);
+        route();
     }
 
     function close(restoreFocus) {
@@ -177,7 +180,8 @@
         const token = ++activeRequest;
         el("main-screen").classList.add("admissions-open");
         el("ebookAdmissionsPage").hidden = false;
-        el("ebookAdmissionsBackToList").hidden = !match[1];
+        el("ebookAdmissionsBack").disabled = false;
+        el("ebookAdmissionsBackLabel").textContent = match[1] ? "返回考試列表" : "返回聯絡簿";
         root.scrollTo(0, 0);
         if (!list) {
             statusMessage(homeMessage || "正在讀取升學資訊…", Boolean(homeMessage));
@@ -247,11 +251,8 @@
         const key = event.target.closest("[data-admissions-key]")?.dataset.admissionsKey;
         const action = event.target.closest("[data-admissions-action]")?.dataset.admissionsAction;
         if (key) navigate(key);
-        if (action === "open" || action === "list") navigate();
-        if (action === "back") {
-            root.history.replaceState(null, "", root.location.pathname + root.location.search);
-            close(true);
-        }
+        if (action === "open") navigate();
+        if (action === "back") back();
         if (action === "retry") {
             if (list) route();
             else load();

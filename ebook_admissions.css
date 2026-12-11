@@ -10,6 +10,17 @@
     display: none !important;
 }
 
+#ebookAdmissionsPage .ea-back {
+    display: inline-flex;
+    align-items: center;
+    gap: .5rem;
+    padding-inline: .9rem;
+    background: var(--er-dark);
+    color: #fff;
+    font-size: 1rem;
+    font-weight: 700;
+}
+
 .ea-exam strong { font-size: 1.05rem; }
 .ea-priority {
     display: inline-block;

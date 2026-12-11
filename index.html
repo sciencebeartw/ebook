@@ -4998,7 +4998,7 @@ html { background: #f3faf6; } #splash-status { margin: 22px 0 0; color: #315c44;
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;700;900&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <link rel="stylesheet" href="gifted_entry.css?v=20261103-fullscreen">
   <link rel="stylesheet" href="ebook_resources.css?v=20261003_resources_mobile_type_v6">
-  <link rel="stylesheet" href="ebook_admissions.css?v=20261211_2">
+  <link rel="stylesheet" href="ebook_admissions.css?v=20261211_3">
   <link rel="stylesheet" href="ebook_push.css?v=20261015-preview1">
     <script src="fastwrite_config.js?v=20261029_math_feedback_enabled_v1"></script>
     <script src="learning_region_transport.js?v=20261201-region"></script>
@@ -5119,7 +5119,7 @@ html { background: #f3faf6; } #splash-status { margin: 22px 0 0; color: #315c44;
 
   <script src="resource_catalog_view.js?v=20261002_resources_time_v1"></script>
   <script src="ebook_resources_app.js?v=20261003_resources_outline_v5"></script>
-  <script src="ebook_admissions_app.js?v=20261211_1"></script>
+  <script src="ebook_admissions_app.js?v=20261211_2"></script>
     <link rel="stylesheet" href="ebook_surveys.css?v=20261109-survey-photos1">
     <script>window.EBOOK_SURVEYS_ENABLED = true;</script>
     <script src="survey_contract.js?v=20261109-survey-photos1"></script>
@@ -7782,8 +7782,9 @@ async function sendProductionStudentReport(action,payload,send) {
             <div id="ebookAdmissionsEntry" class="er-root" hidden></div>
             <section id="ebookAdmissionsPage" class="er-root" aria-label="升國中考試資訊" hidden>
                 <div class="er-tools">
-                    <button type="button" data-admissions-action="back">‹ 返回聯絡簿</button>
-                    <button type="button" id="ebookAdmissionsBackToList" data-admissions-action="list" hidden>四項考試</button>
+                    <button type="button" id="ebookAdmissionsBack" class="ea-back" data-admissions-action="back">
+                        <span aria-hidden="true">←</span><span id="ebookAdmissionsBackLabel">返回聯絡簿</span>
+                    </button>
                 </div>
                 <div id="ebookAdmissionsContent"></div>
             </section>
