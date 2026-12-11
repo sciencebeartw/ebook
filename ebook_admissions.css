@@ -1,0 +1,40 @@
+#main-screen.admissions-open > .sticky-wrapper,
+#main-screen.admissions-open > [id^="tab-content-"],
+#main-screen.admissions-open > #ebookAdmissionsEntry,
+#main-screen.admissions-open > #ebookResourceEntry,
+#main-screen.admissions-open > #ebookSurveyEntry,
+#main-screen.admissions-open > #giftedLibraryPilotEntry,
+#main-screen.admissions-open > #giftedFormalExamEntry,
+#main-screen.resources-open > #ebookAdmissionsEntry {
+    display: none !important;
+}
+
+.ea-exam strong { font-size: 1.05rem; }
+.ea-priority {
+    display: inline-block;
+    margin-top: .4rem;
+    padding: .15rem .5rem;
+    border-radius: .4rem;
+    background: var(--er-light);
+    color: var(--er-dark);
+    font-size: .85rem;
+    font-weight: 700;
+}
+.ea-details {
+    margin: 0 15px 24px;
+    padding: 2px 16px 16px;
+    border-radius: 14px;
+    background: #fff;
+    line-height: 1.65;
+    overflow-wrap: anywhere;
+}
+.ea-details h3 { margin: 1rem 0 .25rem; font-size: 1.05rem; }
+.ea-details p { margin: .5rem 0; white-space: pre-line; }
+.ea-details dl { margin: 0; }
+.ea-details dl > div { padding: .55rem 0; border-bottom: 1px solid #e2e8f0; }
+.ea-details dt { font-weight: 700; }
+.ea-details dd { margin: 0; font-variant-numeric: tabular-nums; }
+.ea-links { margin: .2rem 0 1rem; padding: 0; list-style: none; }
+.ea-links a { display: inline-flex; align-items: center; min-height: 44px; color: var(--er-dark); text-decoration: underline; }
+.ea-stage { font-weight: 700; }
+.ea-checked { color: #475569; font-size: .88rem; }
