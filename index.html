@@ -10242,6 +10242,7 @@ async function sendProductionStudentReport(action,payload,send) {
             if (!gData || (!gPass && !ebookAuth.currentUser)) return;
             document.getElementById('full-loader').style.display = 'flex';
             google.script.run.withSuccessHandler(function (result) {
+                window.EbookAdmissions?.reset();
                 enterStudentView(result, isStudentPreviewMode ? "student_preview" : (isAdminMode ? "god_session" : gPass));
                 alert("資料已更新！");
             }).withFailureHandler(function(err) {
