@@ -5,6 +5,7 @@
 #main-screen.admissions-open > #ebookSurveyEntry,
 #main-screen.admissions-open > #giftedLibraryPilotEntry,
 #main-screen.admissions-open > #giftedFormalExamEntry,
+#main-screen.admissions-open ~ .float-line-container,
 #main-screen.resources-open > #ebookAdmissionsEntry {
     display: none !important;
 }
