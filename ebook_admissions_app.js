@@ -3,6 +3,11 @@
     const doc = root.document;
     const title = "升國中考試資訊";
     const listHash = "#admissions";
+    const giftedScienceClasses = [
+        "115小六資優自然週六上午班",
+        "115小六資優自然週日下午班",
+        "115小六資優自然週日晚上班",
+    ];
     const notice = "山熊提供升學資訊整理。報名資格、日期與辦法請以官方最新公告為準。如有疑問，請直接洽詢主辦學校或教育主管機關。";
     const documentLabels = {
         pending: "正式簡章待公布",
@@ -18,11 +23,11 @@
     let request, list, offset = 0, homeMessage = "", activeRequest = 0, session = 0, seen = "", loading = false;
     let entryButton;
 
-    function isPilotStudent(authSession) {
+    function isGiftedScienceStudent(authSession) {
         return ["student", "student_preview"].includes(authSession?.role) &&
             authSession.subjectKey === "science" &&
-            authSession.className === "115小六資優自然週六上午班" &&
-            authSession.studentKey === "測試學生";
+            giftedScienceClasses.includes(authSession.className) &&
+            typeof authSession.studentKey === "string" && authSession.studentKey.trim();
     }
 
     function time(value) {
@@ -240,7 +245,7 @@
     }
 
     function mount(authSession, get) {
-        const identity = isPilotStudent(authSession) && [authSession.className, authSession.studentKey, authSession.role].join("|");
+        const identity = isGiftedScienceStudent(authSession) && [authSession.className, authSession.studentKey, authSession.role].join("|");
         if (identity && identity === seen) return;
         reset();
         if (!identity) return;
