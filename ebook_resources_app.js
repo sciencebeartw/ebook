@@ -109,6 +109,7 @@
     }
     function mount(config) {
         reset(); request = config.request;
+        el('ebookResourceBack').classList.toggle('er-back', config.emphasizeBack === true);
         load();
         timer = setInterval(function() {
             if (document.hidden) return;

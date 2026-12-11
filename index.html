@@ -4997,8 +4997,8 @@ html { background: #f3faf6; } #splash-status { margin: 22px 0 0; color: #315c44;
 
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;700;900&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <link rel="stylesheet" href="gifted_entry.css?v=20261103-fullscreen">
-  <link rel="stylesheet" href="ebook_resources.css?v=20261003_resources_mobile_type_v6">
-  <link rel="stylesheet" href="ebook_admissions.css?v=20261211_3">
+  <link rel="stylesheet" href="ebook_resources.css?v=20261211_er_back">
+  <link rel="stylesheet" href="ebook_admissions.css?v=20261211_4">
   <link rel="stylesheet" href="ebook_push.css?v=20261015-preview1">
     <script src="fastwrite_config.js?v=20261029_math_feedback_enabled_v1"></script>
     <script src="learning_region_transport.js?v=20261201-region"></script>
@@ -5118,8 +5118,8 @@ html { background: #f3faf6; } #splash-status { margin: 22px 0 0; color: #315c44;
   <script src="ebook_score_distribution.js?v=equal-high-score-chart-20260922"></script>
 
   <script src="resource_catalog_view.js?v=20261002_resources_time_v1"></script>
-  <script src="ebook_resources_app.js?v=20261003_resources_outline_v5"></script>
-  <script src="ebook_admissions_app.js?v=20261211_2"></script>
+  <script src="ebook_resources_app.js?v=20261211_er_back"></script>
+  <script src="ebook_admissions_app.js?v=20261211_3"></script>
     <link rel="stylesheet" href="ebook_surveys.css?v=20261109-survey-photos1">
     <script>window.EBOOK_SURVEYS_ENABLED = true;</script>
     <script src="survey_contract.js?v=20261109-survey-photos1"></script>
@@ -7763,7 +7763,7 @@ async function sendProductionStudentReport(action,payload,send) {
                 </div>
             </div>
             <section id="ebookResourcePage" class="er-root" aria-label="段考複習資料" hidden>
-                <div class="er-tools"><button type="button" data-er-action="back">‹ 返回聯絡簿</button><button type="button" data-er-action="list">所有複習資料</button><button type="button" data-er-action="retry">重新整理</button></div>
+                <div class="er-tools"><button type="button" id="ebookResourceBack" data-er-action="back">‹ 返回聯絡簿</button><button type="button" data-er-action="list">所有複習資料</button><button type="button" data-er-action="retry">重新整理</button></div>
                 <div id="ebookResourceContent"></div>
             </section>
             <div class="sticky-wrapper">
@@ -7782,7 +7782,7 @@ async function sendProductionStudentReport(action,payload,send) {
             <div id="ebookAdmissionsEntry" class="er-root" hidden></div>
             <section id="ebookAdmissionsPage" class="er-root" aria-label="升國中考試資訊" hidden>
                 <div class="er-tools">
-                    <button type="button" id="ebookAdmissionsBack" class="ea-back" data-admissions-action="back">
+                    <button type="button" id="ebookAdmissionsBack" class="er-back" data-admissions-action="back">
                         <span aria-hidden="true">←</span><span id="ebookAdmissionsBackLabel">返回聯絡簿</span>
                     </button>
                 </div>
@@ -9744,7 +9744,7 @@ async function sendProductionStudentReport(action,payload,send) {
 
             if (window.EbookResources) {
                 if (!isDashboardDraftPreviewMode && !isAdminMode && (ebookAuthSessionInfo || {}).role !== 'teacher') {
-                    window.EbookResources.mount({ request: async function(payload) {
+                    window.EbookResources.mount({ emphasizeBack: BEAR_SUBJECT === '/science', request: async function(payload) {
                         var response = await ebookRegionalFunctions.httpsCallable('getEbookResources')(payload);
                         return response.data;
                     }});

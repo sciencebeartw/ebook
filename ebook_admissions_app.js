@@ -11,6 +11,7 @@
         official: "正式簡章已公布",
     };
     const dayEvents = [["firstExam", "初選評量"], ["firstResult", "初選結果"], ["secondExam", "複選評量"], ["result", "結果公告"]];
+    const listOrder = { hsinchu_city_gifted: 0, nehs_gifted: 1, hsinchu_county_gifted: 2, sggs_admission: 3 };
     const dayMs = 86400000;
     const el = id => doc.getElementById(id);
     const escape = value => root.ResourceCatalogView.escape(value);
@@ -102,9 +103,10 @@
     function showList() {
         const now = Date.now() + offset;
         const latestDate = list.exams.reduce((latest, exam) => exam.checkedAt > latest ? exam.checkedAt : latest, "");
-        contentWithFocus('<header class="er-heading"><h2 tabindex="-1">' + title + '</h2><p>' + list.year +
+        const exams = [...list.exams].sort((a, b) => (listOrder[a.key] ?? 4) - (listOrder[b.key] ?? 4));
+        contentWithFocus('<header class="er-heading"><h2 tabindex="-1">' + title + '</h2><div class="ea-list-meta"><p>' + list.year +
             ' 學年度｜資優鑑定・入學考試</p>' + (latestDate ? '<p>最近查核 ' + escape(dateLabel(latestDate).slice(0, 10)) + '</p>' : "") +
-            '</header>' + list.exams.map(exam => {
+            '</div></header>' + exams.map(exam => {
                 const status = registrationStatus(exam, now);
                 if (!exam.available) {
                     return '<article class="er-pack-choice ea-exam"><strong>' + escape(exam.title) +
