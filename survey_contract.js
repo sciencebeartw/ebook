@@ -23,9 +23,12 @@
         const questions = raw.questions.map(q => {
             const id = key(q.id); if (ids.has(id)) fail('題目識別碼重複。'); ids.add(id);
             if (!['single','multiple','text','image','text_image'].includes(q.type)) fail('題型不正確。');
-            const options = !['single','multiple'].includes(q.type) ? [] : (q.options || []).map(o => ({id:key(o.id),label:text(o.label,160,true)}));
+            const options = !['single','multiple'].includes(q.type) ? [] : (q.options || []).map(o => ({
+                id:key(o.id),label:text(o.label,160,true),...(q.type==='multiple'&&o.exclusive===true?{exclusive:true}:{})
+            }));
             if (['single','multiple'].includes(q.type) && (options.length < 2 || options.length > 16 || new Set(options.map(o=>o.id)).size !== options.length)) fail('選擇題需有 2 至 16 個不同選項。');
-            return {id,type:q.type,title:text(q.title,300,true),required:q.required !== false,options};
+            const multipleNotice = q.type==='multiple' ? text(q.multipleNotice,500,false) : '';
+            return {id,type:q.type,title:text(q.title,300,true),required:q.required !== false,options,...(multipleNotice?{multipleNotice}:{})};
         });
         const startsAt = stamp(raw.startsAt), endsAt = stamp(raw.endsAt);
         if (endsAt && endsAt <= startsAt) fail('截止時間須晚於開始時間。');
@@ -54,6 +57,7 @@
             }
             const a = q.type === 'single' ? (v ? [v] : []) : (Array.isArray(v) ? v : []);
             if (a.some(x=>typeof x!=='string') || new Set(a).size !== a.length || a.some(x=>!q.options.some(o=>o.id===x))) fail('選項不正確，請重新選擇。');
+            if (q.type==='multiple' && a.length>1 && q.options.some(o=>o.exclusive && a.includes(o.id))) fail('有些選項只能單獨勾選，請重新選擇。');
             if (q.required && !a.length) fail('請完成所有必填題。');
             out[q.id] = q.type === 'single' ? (a[0] || '') : a;
         }
