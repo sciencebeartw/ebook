@@ -1,0 +1,18 @@
+.lesson-note-open,.lesson-note-viewer button {
+    min-height:44px; padding:8px 14px; cursor:pointer; font:inherit; font-weight:700;
+    border:1px solid #a6ddd5; border-radius:10px; color:#086c63; background:#effcf9;
+}
+.lesson-note-viewer { box-sizing:border-box; width:min(98vw,1200px); max-width:98vw; padding:0; margin:auto;
+    color:#edf5fa; background:#142236; border:none; border-radius:16px; overflow:hidden; }
+.lesson-note-viewer::backdrop {background:rgba(8,19,32,.8)}
+.lesson-note-viewer header,.lesson-note-viewer footer {display:flex; gap:8px; align-items:center;
+    justify-content:space-between; padding:10px 12px; flex-wrap:wrap;}
+.lesson-note-viewer footer {justify-content:center; padding-bottom:max(10px,env(safe-area-inset-bottom))}
+.lesson-note-viewer button:disabled {opacity:.5;cursor:default}
+.lesson-note-viewer section {overflow:auto; background:#0c1520; max-height:calc(90vh - 148px); max-height:calc(90dvh - 148px); overscroll-behavior:contain}
+.lesson-note-viewer img:not([hidden]) {display:block; object-fit:contain; margin:auto; width:100%; max-width:none;
+    max-height:calc(90vh - 150px); max-height:calc(90dvh - 150px);cursor:zoom-in}
+.lesson-note-viewer img.enlarge:not([hidden]) {width:230%;height:auto;max-height:none;cursor:zoom-out}
+.lesson-note-viewer [role=status]:not(:empty) {padding:28px 12px;text-align:center;overflow-wrap:anywhere}
+.lesson-note-viewer [role=status] button {margin:6px}
+@media(max-width:420px){.lesson-note-viewer button {padding:8px 10px;font-size:14px}}
