@@ -6,7 +6,17 @@
     color:#edf5fa; background:#142236; border:none; border-radius:16px; overflow:hidden; }
 .lesson-note-viewer::backdrop {background:rgba(8,19,32,.8)}
 .lesson-note-viewer[open] {display:flex;flex-direction:column;max-height:96vh;max-height:96dvh}
+.lesson-note-viewer header strong {margin-right:auto}
 .lesson-note-viewer .note-toolbar {display:flex;gap:8px;align-items:center}
+.lesson-note-viewer [data-download-all] {background:#9aefdb;border-color:#9aefdb;color:#073e39}
+.lesson-note-viewer [data-download-all][hidden] {display:none}
+.lesson-note-viewer .note-batch-info:not([hidden]) {flex:none;padding:0 12px 8px;font-size:14px;line-height:1.5;text-align:center;overflow-wrap:anywhere}
+.lesson-note-viewer .note-batch-info a {display:inline-block;padding:4px;color:#9aefdb;text-decoration:underline;font-weight:700}
+@media(max-width:540px){
+    .lesson-note-viewer .note-toolbar {order:1;width:100%}
+    .lesson-note-viewer .note-toolbar button {flex:1}
+    .lesson-note-viewer header {padding-block:6px}
+}
 .lesson-note-viewer [data-download] {background:#08796c;border-color:#299d90;color:#fff}
 .lesson-note-viewer .note-save-help:not([hidden]) {font-size:14px;line-height:1.45;padding:0 12px 12px;color:#f1f5fa}
 .lesson-note-viewer img {-webkit-touch-callout:default}
