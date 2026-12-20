@@ -5076,7 +5076,9 @@ html { background: #f3faf6; } #splash-status { margin: 22px 0 0; color: #315c44;
     <script src="fastwrite_god_score_bridge.js?v=20261018"></script>
 <script src="fastwrite_sticker_reader.js?v=20261101_sheet_balance_read_v1"></script>
 <script src="fastwrite_student_stickers.js?v=20261107_sticker_expired_recovery_v1"></script>
-<script src="fastwrite_ebook_stickers.js?v=20261029_math_feedback_v1"></script>
+<link rel="stylesheet" href="sticker_ledger.css?v=20261221_r1">
+<script src="sticker_ledger.js?v=20261221_r1"></script>
+<script src="fastwrite_ebook_stickers.js?v=20261221_ledger"></script>
 <script src="fastwrite_dashboard_stickers.js?v=20261029_math_feedback_v1"></script>
 <script src="fastwrite_god_stickers.js?v=20261029_math_feedback_v1"></script>
 </head>
@@ -7742,7 +7744,7 @@ async function sendProductionStudentReport(action,payload,send) {
                     <div class="class-info-top" id="headClass"></div>
                     <div class="name-pill-row">
                         <div class="student-info" id="headName"></div>
-                        <div class="sticker-badge-header" id="headStickers" style="display:inline-flex;">⭐ <span id="headStickerCount">0</span> 棒</div>
+                        <button type="button" class="sticker-badge-header" id="headStickers" title="查看棒卡明細" onclick="openStudentStickerLedger()" style="display:inline-flex;cursor:pointer;font-family:inherit;min-height:32px;">⭐ <span id="headStickerCount">0</span> 棒 <span style="font-size:.8em">明細</span></button>
                     </div>
                 </div>
 

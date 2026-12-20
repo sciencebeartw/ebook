@@ -13,6 +13,27 @@
  function getReader(){const scopes=root.MESSAGE_FASTWRITE_SCOPES;if(!Array.isArray(scopes)||!scopes.length||!ready())return null;
   if(!reader)reader=root.ProductionStickerReader.create({scopes,storage:root.localStorage,getUid:()=>ebookFirebaseApp.auth().currentUser?.uid,getSessionId:()=>ebookGodSessionId,
    callableFor:mode=>ebookFunctions.httpsCallable(mode==='god'?'runEbookGodAdminAction':'runEbookStudentAction',{timeout:30000}),hash:async v=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(v))))).map(x=>x.toString(16).padStart(2,'0')).join('')});return reader;}
+ root.openStudentStickerLedger=async function(){
+  if(!ready()||!gData.foundUserKey)return swalAlert('棒卡明細尚未就緒','請重新登入目前班級後再試。','warning');
+  const current=who(),context=gData,studentKey=context.foundUserKey,cls=context.className;
+  const mode=isAdminMode?'god':'student',session=mode==='god'?ebookGodSessionId:undefined;
+  const route=root.MESSAGE_FASTWRITE_SCOPES.find(s=>s.enabled===true&&s.subject===BEAR_SUBJECT.replace(/^\//,'')&&s.className===cls);
+  const live=()=>ready()&&!document.hidden&&current===who()&&gData===context&&isAdminMode===(mode==='god');
+  if(!route||!live())return;
+  try{
+   const t=await getReader().target(mode,{classKey:route.classKey,studentKey});
+   if(!live())return;
+   const call=ebookFunctions.httpsCallable(mode==='god'?'runEbookGodAdminAction':'runEbookStudentAction',{timeout:30000});
+   await root.StickerLedger.open({label:context.studentName+'｜'+cls,live,legacy:context.feedbackHistory||[],
+    modal:opts=>swalAlert('棒卡明細','','info','關閉',{...opts,icon:undefined}),
+    load:async page=>{
+     if(!live())throw Error('session');
+     const response=await call({action:'fastWriteV1',data:{operation:'stickerLedger',scope:route.scopeId,entityId:t.entityId,epoch:route.epoch,...(page?{page}:{})},...(session?{sessionId:session}:{})});
+     if(!live()||response.data?.entityId!==t.entityId)throw Error('session');
+     return response.data;
+    }});
+  }catch(_){if(live())await swalAlert('無法開啟棒卡明細','請重新整理後再試。','warning');}
+ };
  function note(text){const anchor=document.getElementById('headStickers');if(!anchor)return;let el=document.getElementById('fastWriteStickerReadStatus');if(!el){el=document.createElement('span');el.id='fastWriteStickerReadStatus';el.setAttribute('role','status');el.style.cssText='display:block;font-size:.85rem;overflow-wrap:anywhere';anchor.insertAdjacentElement('afterend',el);}el.textContent=text;}
  root.overlayProductionStickerBalance=function(raw,context){if(context===gData)nativeBalance=raw;if(!ready()||identity!==who()||context?.className!==gData.className||context?.foundUserKey!==gData.foundUserKey)return raw;if(committed?.identity===who())return committed.balance;return getReader()?.balance(raw,safeKey(gData.className),gData.foundUserKey)??raw;};
  root.confirmProductionStickerBalance=function(balance,revision){if(!ready()||!Number.isSafeInteger(balance)||!Number.isSafeInteger(revision)||revision<1)throw Error('invalid-confirmed-sticker-balance');if(identity===who()&&revision<acceptedRevision||committed?.identity===who()&&revision<committed.revision)return;committed={identity:who(),balance,revision};const count=document.getElementById('headStickerCount');if(count)count.textContent=balance;};
