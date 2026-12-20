@@ -74,14 +74,57 @@
         const dlg = document.createElement('dialog');
         dlg.className = 'lesson-note-viewer';
         dlg.setAttribute('aria-label', '課堂筆記');
-        dlg.innerHTML = '<header><strong></strong><button type="button" data-close>關閉</button></header>' +
+        dlg.innerHTML = '<header><strong></strong><div class="note-toolbar"><button type="button" data-download disabled>下載這張</button>' +
+            '<button type="button" data-close>關閉</button></div></header>' +
             '<section><div role="status"></div><img alt="課堂板書" hidden></section>' +
             '<footer><button type="button" data-prev>上一張</button><button type="button" data-zoom>放大</button>' +
-            '<button type="button" data-next>下一張</button></footer>';
+            '<button type="button" data-next>下一張</button></footer><div class="note-save-help" aria-live="polite" hidden></div>';
         document.body.append(dlg);
-        let pos = start, currentUrl, controller;
+        let pos = start, currentUrl, currentBlob, controller;
         const get = sel => dlg.querySelector(sel), img = get('img'), status = get('[role=status]');
+        const download = get('[data-download]'), help = get('.note-save-help');
+        async function savePhoto() {
+            if (download.disabled || active !== dlg || !dlg.open || !currentBlob || !currentUrl || img.hidden) return;
+            const source = currentUrl;
+            const name = ref.day + '_' + ref.classKey.replace(/^115小六資優自然/,'') + '_課堂筆記_' + String(pos+1).padStart(2,'0') + '.jpg';
+            const ua = navigator.userAgent || '';
+            const apple = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+            const inLine = /Line\//i.test(ua);
+            help.hidden = true;
+            // iOS 與 LINE 使用目前已驗證、已解碼的照片，分享選單可存入相簿。取消時不再自動下載。
+            if ((apple || inLine) && navigator.share && navigator.canShare && typeof File === 'function') {
+                try {
+                    const files = [new File([currentBlob], name, {type:'image/jpeg'})];
+                    if (navigator.canShare({files})) {
+                        download.disabled = true;
+                        await navigator.share({files});
+                        return;
+                    }
+                } catch (err) {
+                    if (err?.name === 'AbortError') return;
+                } finally {
+                    if (source === currentUrl && active === dlg) download.disabled = false;
+                }
+            }
+            if (source !== currentUrl || active !== dlg || !dlg.open) return;
+            const a = document.createElement('a');
+            a.download = name;
+            a.href = source;
+            a.hidden = true;
+            dlg.append(a);
+            try {
+                if ('download' in a) a.click();
+                if (!apple && !inLine && 'download' in a) return;
+            } catch (_) { /* 內建瀏覽器可能禁止下載 */ }
+            finally { a.remove(); }
+            help.textContent = '若未開始下載，請長按照片選「儲存影像」，或改用手機瀏覽器開啟聯絡簿。';
+            help.hidden = false;
+        }
+        download.onclick = savePhoto;
         function cleanup() {
+            download.disabled = true;
+            currentBlob = null;
+            help.hidden = true;
             controller?.abort();
             if (currentUrl) URL.revokeObjectURL(currentUrl);
             currentUrl = '';
@@ -110,6 +153,8 @@
                 await img.decode();
                 if (ctrl.signal.aborted || active !== dlg) return;
                 img.hidden = false;
+                currentBlob = blob;
+                download.disabled = false;
                 status.textContent = '';
                 get('[data-zoom]').disabled = false;
                 get('section').scrollTo(0,0);
