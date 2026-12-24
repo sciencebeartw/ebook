@@ -10,14 +10,14 @@ function extract(name) {
     return html.slice(start, end);
 }
 const ctx = vm.createContext({
-    window: {}, ClassSessionPlan: { isSelfMarked: () => false },
+    window: {}, BEAR_SUBJECT: '/science', ClassSessionPlan: { isSelfMarked: () => false },
     isHomePracticeScoreTitle: () => false, isHomeworkColumnTitle: () => false,
     isHomeworkMissingScore: () => false, getMathAdvancedGuidanceStandard: () => null,
     isMathAdvancedGuidanceExam: () => false, isCurrentStudentEnrollmentExemptExam: () => false,
     normalizeEbookFeedbackExamId: v => v || '', isHolidayScoreReportType: () => false,
     isScoreReportTypeForExam: () => true,
 });
-for (const name of ['getAbsenceScoreReviewStatus', 'getLatestMakeupReportInfo', 'getFeedbackOverrideNum', 'getDisplayLogic']) {
+for (const name of ['escapeHtml', 'getAbsenceScoreReviewStatus', 'getLatestMakeupReportInfo', 'getFeedbackOverrideNum', 'readSelfMarkedGradeScore', 'getDisplayLogic']) {
     vm.runInContext(extract(name), ctx);
 }
 function exam(score) {
@@ -56,7 +56,6 @@ test('science classes use verified status in the contact book and grade cards', 
     for (const className of ['115小六資優自然週日下午班','115國一自然超前班']) {
         const view = (title, raw, dueAt) => ctx.getDisplayLogic({...exam(raw), className, exam:title, date:'2026/11/14', dueAt}, []).mainScore;
         assert.equal(view('小考', ''), '未登分');
-        assert.equal(view('小考', '假'), '缺考（請假）');
         assert.equal(view('補考', '缺考'), '缺考');
         assert.equal(view('回家練習卷', '未交', Date.now()+60000), '待繳');
         assert.equal(view('假期練習卷', '未交', 1), '缺繳');
@@ -65,6 +64,24 @@ test('science classes use verified status in the contact book and grade cards', 
         assert.equal(view('回家練習卷', '', 1), '未登分');
     }
 });
+
+test('a documented leave is displayed below the absence label', () => {
+    ctx.window.AssessmentLabels = require('../assessment_labels');
+    const view = (score, history = []) => ctx.getDisplayLogic({...exam(score), className: '115小六資優自然週日下午班'}, history);
+    for (const score of ['假', '請假', '缺考（請假）', '缺考(請假)']) {
+        assert.equal(view(score).mainScore, '缺考');
+        assert.match(view(score).statusHtml, /class='home-exam-tag'>（請假）<\/div>/);
+        assert.equal(view(score).needsReport, true);
+    }
+    for (const score of ['缺考', '未應考', '未到考']) {
+        assert.equal(view(score).mainScore, '缺考');
+        assert.equal(view(score).statusHtml, '');
+    }
+    assert.equal(view('假', reports()).mainScore, 90);
+    assert.match(view('假', reports()).statusHtml, /待審核/);
+    assert.doesNotMatch(view('假', reports()).statusHtml, /（請假）/);
+});
+
 test('required score reporting checks the exact paper, deadline and review receipt', () => {
     const className = '115國一自然超前班';
     const plan = require('../class_session_plan');

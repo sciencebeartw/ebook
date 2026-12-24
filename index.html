@@ -10570,6 +10570,10 @@ async function sendProductionStudentReport(action,payload,send) {
                     }
                     result.mainScore = scoreStatus(evidence) || (isHomePractice ? "缺繳" : (isHw ? "未繳" : "缺考"));
                     result.mainClass = " text-grey-status";
+                    if (result.mainScore === "缺考（請假）") {
+                        result.mainScore = "缺考";
+                        result.statusHtml += "<div class='home-exam-tag'>（請假）</div>";
+                    }
                 }
             }
             if (result.showReviewing) result.statusHtml += "<div class='reviewing-tag'>(待審核)</div>";
