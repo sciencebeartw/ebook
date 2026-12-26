@@ -138,7 +138,7 @@ test('模擬誤填更正送回本班已發布的模擬入口日期',async()=>{
  assert.equal(early.sent.length,0);
 });
 
-test('近期成績僅在點選題本時讀取清單，已交卷直達原卷且登出後不可重開',async()=>{
+test('近期成績共用清單，兩本未交卷可作答，零分與僅有收據只查卷，登出後不可重開',async()=>{
  const f=fixture('115小六資優自然週六上午班','2026-11-21','2026-11-21',{recent:true});
  await new Promise(setImmediate);
  assert.deepEqual(f.calls,['entryCalendar']);
@@ -149,15 +149,26 @@ test('近期成績僅在點選題本時讀取清單，已交卷直達原卷且�
  await scores.list();
  assert.deepEqual(f.calls,['entryCalendar','list']);
  for(const id of ['grb-chapter-05','grb-mock-12']){
-  assert.ok(scores.open(id,{}));
+  const item={id,kind:id.startsWith('grb-mock-')?'mock':'review'};
+  assert.ok(scores.open(item,{}));
+  const answer=new URL(f.frame.src);
+  assert.equal(answer.searchParams.get('target'),id);
+  assert.equal(answer.searchParams.get('via'),'recent');
+  assert.equal(answer.searchParams.get('intent'),'answer');
+  f.api.close();
+  assert.ok(scores.open({...item,progress:{score:0}},{}));
   const url=new URL(f.frame.src);
   assert.equal(url.searchParams.get('target'),id);
   assert.equal(url.searchParams.get('via'),'recent');
+  assert.equal(url.searchParams.has('intent'),false);
+  f.api.close();
+  assert.ok(scores.open({...item,receipt:{submittedAt:123}},{}));
+  assert.equal(new URL(f.frame.src).searchParams.has('intent'),false);
   f.api.close();
  }
  f.api.close(true);
  assert.equal(f.scores,undefined);
- assert.equal(scores.open('grb-mock-12',{}),false);
+ assert.equal(scores.open({kind:'mock',id:'grb-mock-12'},{}),false);
  await assert.rejects(scores.list(),/LOGIN_REQUIRED/);
 });
 test('近期成績不提前列出預約貼文的未作答項目，已交零分及有收據項目可查',async()=>{
@@ -166,6 +177,8 @@ test('近期成績不提前列出預約貼文的未作答項目，已交零分�
  for(const kind of ['review','mock']){
   const item={kind,id:kind==='review'?'grb-chapter-05':'grb-mock-1'};
   assert.equal(f.scores.visible(item),false);
+  assert.equal(f.scores.open(item,{}),false);
+  assert.equal(f.frame,undefined);
   assert.equal(f.scores.visible({...item,progress:{score:0}}),true);
   assert.equal(f.scores.visible({...item,receipt:{submittedAt:123}}),true);
  }

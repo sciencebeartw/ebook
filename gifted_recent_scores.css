@@ -20,8 +20,8 @@
 .grs-points strong{font-weight:750;font-size:24px}
 .grs-points small,.grs-state{font-size:14px;color:#657584}
 .grs-next{width:9px;height:9px;border-top:2px solid #789489;border-right:2px solid #789489;transform:rotate(45deg);margin-right:3px}
-.grs-empty{color:#62717b;background:transparent}
-.grs-empty .grs-state{padding-right:23px}
+.grs-answer{white-space:nowrap;color:#186642;background:#e6f6ec;font-size:15px;font-weight:700;border-radius:10px;padding:8px 12px}
+.grs-row:active .grs-answer{background:#cdeedb}
 .grs-temp{display:block;font-size:12px;color:#a4550a}
 .grs-retry{min-height:44px;background:white;border:1px solid #c9ddd0;border-radius:10px;padding:0 15px;font-size:16px;color:#186642}
 @media(max-width:365px){#giftedRecentScores{padding-inline:10px}.grs-menu button{font-size:15px}.grs-list{padding-inline:11px}.grs-row{gap:7px}.grs-info strong{font-size:15px}.grs-points strong{font-size:21px}}

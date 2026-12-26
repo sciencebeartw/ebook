@@ -38,23 +38,23 @@
   const p=item.progress,stamp=p?.submittedAt||item.receipt?.submittedAt;
   const ready=!!(p||item.receipt);
   const title=item.kind==='mock'?'第 '+Number(item.id.split('-').pop())+' 回':item.label.replace(/^(第[^章]+章)\s*[-－]\s*/,'$1　');
-  const line=el(ready?'button':'div','grs-row'+(ready?'':' grs-empty'));
+  const line=el('button','grs-row');
+  line.type='button';
   line.dataset.scoreChapter=item.id;
   const body=el('span','grs-info');
   body.append(el('strong','',title));
   if(stamp)body.append(el('small','',new Date(stamp).toLocaleDateString('zh-TW',{timeZone:'Asia/Taipei'})+' 交卷'));
+  if(!ready)body.append(el('small','','尚未交卷'));
   line.append(body);
   if(p&&Number.isFinite(p.score)&&p.maxScore>0){
    const score=el('span','grs-points');
    if(p.manualCount&&p.gradingVersion)score.append(el('span','grs-temp','暫計'));
    score.append(el('strong','',p.score),el('small','',' / '+p.maxScore+(item.kind==='review'?' 題':' 分')));
    line.append(score);
-  }else line.append(el('span','grs-state',ready?(p?'自行對答':'成績待核對'):'尚未作答'));
-  if(ready){
-   line.type='button';
-   const arrow=el('span','grs-next');arrow.setAttribute('aria-hidden','true');line.append(arrow);
-   line.onclick=()=>{if(source===api&&active===item.kind&&shown)api.open(item.id,line);};
-  }
+  }else if(ready)line.append(el('span','grs-state',p?'自行對答':'成績待核對'));
+  else line.append(el('span','grs-answer','前往作答'));
+  const arrow=el('span','grs-next');arrow.setAttribute('aria-hidden','true');line.append(arrow);
+  line.onclick=()=>{if(source===api&&active===item.kind&&shown&&line.isConnected)api.open(item,line);};
   return line;
  }
  async function choose(kind){
@@ -75,7 +75,8 @@
    else rows.sort((a,b)=>a.id.localeCompare(b.id,undefined,{numeric:true}));
    const top=el('div','grs-head');
    top.append(el('h2','',label[kind]),el('span','','已完成 '+done+' / '+rows.length+(kind==='review'?' 章':' 回')));
-   pane.append(top,el('p','grs-info-text',done?'點選已完成的'+(kind==='review'?'章節':'回次')+'，查看解答與訂正。':'交卷後，就能在這裡查看成績與解答。'));
+   const unit=kind==='review'?'章節':'回次';
+   pane.append(top,el('p','grs-info-text',done===rows.length?'點選'+unit+'，查看解答與訂正。':'點選'+unit+'即可作答，交卷後可查看錯題與解答。'));
    const list=el('div','grs-list');rows.forEach(item=>list.append(row(item,api)));pane.append(list);
   }catch{
    if(stamp!==version||source!==api)return;
@@ -93,7 +94,8 @@
   if(!result||!cache)return;
   const item=cache.entries.find(x=>x.id===id);
   if(!item)return;
-  if(!item.progress){if(item.receipt)refresh();return;}
+  // 另一台裝置可能已交卷，依原卷更新清單，避免仍顯示作答入口。
+  if(!item.progress){refresh();return;}
   if(!Number.isFinite(result.earnedPoints))return;
   const p=item.progress;
   if(p.score===result.earnedPoints&&p.manualCount===(result.pending??p.manualCount))return;

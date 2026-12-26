@@ -3,6 +3,9 @@
  const inputs=window.GiftedLibraryAnswerInputs;
  const params=new URLSearchParams(location.search),target=params.get('target');
  const recent=params.get('via')==='recent',mock=target==='mock'||(recent&&/^grb-mock-\d{1,2}$/.test(target));
+ // 既有成績及僅有收據的入口都只可查卷。
+ const recentAnswer=recent&&params.get('intent')==='answer';
+ const canAnswerRecent=task=>recentAnswer&&task.chapterId===target&&task.status==='draft'&&content?.status!=='submitted';
  let transport,content=null,busy=false,changed=false,epoch=0,pending=null;
  let renderedEpoch,mediaQueue;
  function refreshImage(image){
@@ -228,7 +231,7 @@
  }
  async function load(chapterId){clearRetry();showReceipt(null);const mine=++epoch;busy=true;if(content)stash();pending=null;$('status').textContent='正在載入題目…';controls();
   try{const next=await loadTask(chapterId);if(mine!==epoch)return;
-   if(recent&&(next.status!=='submitted'||next.chapterId!==chapterId)){
+   if(recent&&(next.chapterId!==target||(next.status!=='submitted'&&!canAnswerRecent(next)))){
     $('paper').hidden=true;$('title').textContent='交卷紀錄待核對';
     $('status').textContent='請先返回近期成績重新查看，不用重寫。';return;
    }
@@ -249,7 +252,7 @@
     showResult(next.result);showReceipt(next.receipt);try{localStorage.removeItem(key());}catch{}$('status').textContent='已收到作答紀錄。';}
   }catch(e){if(mine===epoch)readFailed(e,()=>load(chapterId));}finally{if(mine===epoch){busy=false;controls();}}
  }
- async function write(action){if(recent||busy||!content||transport.readOnly||content.status==='submitted')return;
+ async function write(action){if(busy||!content||transport.readOnly||content.status==='submitted'||(recent&&!canAnswerRecent(content)))return;
   busy=true;controls();
   try{
    if(!pending){if(!await transport.confirmWrite(action))return;pending={action,chapterId:content.chapterId,revision:content.revision,expectedRevision:content.draftRevision,requestId:crypto.randomUUID(),answers:collect(),confirmBlanks:$('blanks').checked};stash();}

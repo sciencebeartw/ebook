@@ -33,7 +33,10 @@
       (entry.kind==='mock'?mockPostIsOpen(d.glDate,calendar.mockOpensAt,now):
        calendar.reviews.some(r=>r.chapterId===entry.id&&r.date===d.glDate)));
     },
-    open:(id,button)=>current()&&open(id,button,true)
+    open(item,button){
+     if(!this.visible(item))return false;
+     return open(item.id,button,item.progress||item.receipt?'result':'answer');
+    }
    });
   }
   const target=new URLSearchParams(location.search).get('giftedLibrary');
@@ -157,12 +160,14 @@
    return result;
   }finally{clearTimeout(timer);}
  }
- function open(target,trigger,scoreView=false){const saved=session;if(!saved||saved.auth.currentUser?.uid!==saved.uid)return false;
+ function open(target,trigger,scoreView=null){const saved=session;if(!saved||saved.auth.currentUser?.uid!==saved.uid)return false;
   saved.requestedTarget=null;close();session=saved;opener=trigger||document.activeElement;scrollY=root.scrollY||0;document.body.style.setProperty('--gl-scroll',-scrollY+'px');document.documentElement.classList.add('gl-open');
   const isMock=target==='mock'||target.startsWith('grb-mock-');
   overlay=document.createElement('section');overlay.className='gl-overlay';overlay.setAttribute('aria-label',isMock?'模擬試題':'複習題本');
-  const back=document.createElement('button');back.type='button';back.textContent=scoreView?'‹ 返回近期成績':'返回聯絡簿';back.onclick=async()=>{if(frame?.contentWindow?.GiftedLibraryPage?.dirty()){if(!await root.swalConfirm('返回聯絡簿','尚未送出的答案已保留在此裝置，下次可繼續填寫。'))return;}close();};
-  frame=document.createElement('iframe');frame.title=isMock?'模擬試題':'複習題本';const url=new URL('gifted-library/index.html',location.href);url.searchParams.set('target',target);if(scoreView)url.searchParams.set('via','recent');url.searchParams.set('v','20261226-recent-scores');overlay.append(back,frame);document.body.append(overlay);
+  const back=document.createElement('button');back.type='button';back.textContent=scoreView?'‹ 返回近期成績':'返回聯絡簿';back.onclick=async()=>{if(frame?.contentWindow?.GiftedLibraryPage?.dirty()){if(!await root.swalConfirm(scoreView?'返回近期成績':'返回聯絡簿','尚未送出的答案已保留在此裝置，下次可繼續填寫。'))return;}close();};
+  frame=document.createElement('iframe');frame.title=isMock?'模擬試題':'複習題本';const url=new URL('gifted-library/index.html',location.href);url.searchParams.set('target',target);if(scoreView)url.searchParams.set('via','recent');
+  if(scoreView==='answer')url.searchParams.set('intent','answer');
+  url.searchParams.set('v','20261226-recent-answer');overlay.append(back,frame);document.body.append(overlay);
   if(saved.useCalendar)watchFrame(frame,url);
   frame.src=url.href;back.focus();unsubscribe=saved.auth.onAuthStateChanged(u=>{if(u?.uid!==saved.uid)close(true);});return true;
  }
