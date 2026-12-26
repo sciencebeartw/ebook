@@ -40,7 +40,7 @@
    }catch(error){batch.forEach(item=>queue.generation===epoch?item.reject(error):item.resolve(null));}
   }
  }
- const messages={ASSIGNMENT_NOT_OPEN:'這份教材尚未到開放日期。',LOGIN_REQUIRED:'登入已失效，請返回聯絡簿重新登入。',DRAFT_CONFLICT:'另一個裝置已更新答案，請重新載入最新紀錄。',FORMAL_ALREADY_SUBMITTED:'這份題本已送出，請重新載入查看結果。',ASSIGNMENT_VERSION_CHANGED:'教材版本已更新，請重新載入。',BLANKS_REQUIRE_CONFIRMATION:'尚有未填題目，請完成作答或勾選空白確認。',TEACHER_VIEW_READ_ONLY:'目前是老師唯讀檢視。',TRY_LATER:'操作較頻繁，請稍後再試。'};
+ const messages={RECEIPT_EXISTS:'已有交卷紀錄，請老師核對收據，不用重寫。',RECEIPT_CONFLICT:'交卷紀錄需要老師核對，請先不要重新送出。',ASSIGNMENT_NOT_OPEN:'這份教材尚未到開放日期。',LOGIN_REQUIRED:'登入已失效，請返回聯絡簿重新登入。',DRAFT_CONFLICT:'另一個裝置已更新答案，請重新載入最新紀錄。',FORMAL_ALREADY_SUBMITTED:'這份題本已送出，請重新載入查看結果。',ASSIGNMENT_VERSION_CHANGED:'教材版本已更新，請重新載入。',BLANKS_REQUIRE_CONFIRMATION:'尚有未填題目，請完成作答或勾選空白確認。',TEACHER_VIEW_READ_ONLY:'目前是老師唯讀檢視。',TRY_LATER:'操作較頻繁，請稍後再試。'};
  const message=e=>messages[e.message]||'連線暫時未完成，答案已保留，請重試。';
  const key=()=> 'gifted-library-draft-v1:'+transport.sessionUid+':'+content.chapterId;
  function collect(){return Object.fromEntries(content.questions.map(q=>{const el=$('questions').querySelector('[data-id="'+CSS.escape(q.id)+'"]');return [q.id,q.type==='manual'?inputs.read(q,el):q.type==='multiple'?[...el.querySelectorAll('input:checked')].map(x=>x.value):el.querySelector('input:checked')?.value||null];}));}
@@ -165,6 +165,20 @@
   const pending=result.pending?(result.gradingVersion?'；'+result.pending+' 題待複核，分數可能更新':'；另有 '+result.pending+' 題請自行對照解答'):'';
   $('result').textContent='已完成作答。'+(result.gradingVersion&&result.pending?'暫計分數':'得分')+'：'+result.earnedPoints+'／'+result.autoMaxPoints+pending+'。\n請核對答案，並在題本上訂正。';
  }
+ function showReceipt(ticket){
+  const box=$('receipt');
+  if(!box)return;
+  box.hidden=!ticket;
+  box.replaceChildren();
+  if(!ticket)return;
+  const title=document.createElement('strong'),number=document.createElement('span'),hint=document.createElement('span');
+  title.textContent='交卷收據 · '+new Date(ticket.submittedAt).toLocaleString('zh-TW',{timeZone:'Asia/Taipei',hour12:false});
+  number.textContent=ticket.code;
+  hint.textContent=!ticket.backedUp?'已收到答卷，備份待確認。請稍後重開這份題本，不用重寫。':
+   !ticket.scoreSaved?'已備份，成績還沒登記。請稍後重開這份題本，不用重寫。':'成績有疑問時，把編號告訴老師即可。';
+  box.append(title,number,hint);
+  box.classList.toggle('pending',!ticket.backedUp||!ticket.scoreSaved);
+ }
  function showResult(result){$('actions').hidden=true;showScore(result);
   const articles=new Map(Array.from($('questions').children,article=>[article.dataset.id,article]));
   const markReviewed=GiftedLibraryResultGrid.render($('resultGrid'),content.questions,result,content.answers,id=>{
@@ -199,26 +213,26 @@
  function clearRetry(){if(retryRead){retryRead.hidden=true;retryRead.onclick=null;}}
  function readFailed(error,again){
   $('status').textContent=message(error);
-  if(!transport?.retryInitialLoad || !retryRead || ['LOGIN_REQUIRED','ASSIGNMENT_NOT_OPEN','CLASS_NOT_AUTHORIZED','ENROLLMENT_INACTIVE'].includes(error.message))return;
+  if(error.message?.startsWith('RECEIPT_')||!transport?.retryInitialLoad || !retryRead || ['LOGIN_REQUIRED','ASSIGNMENT_NOT_OPEN','CLASS_NOT_AUTHORIZED','ENROLLMENT_INACTIVE'].includes(error.message))return;
   $('status').textContent=error.message==='TRY_LATER'?'操作較頻繁，請稍後再試。':'暫時無法載入，連線恢復後可以重試。';
   retryRead.hidden=false;
   retryRead.onclick=()=>{clearRetry();again();};
  }
  async function list(){clearRetry();const mine=++epoch;content=null;pending=null;changed=false;$('title').textContent='模擬試題';$('paper').hidden=true;$('list').hidden=true;$('rounds').hidden=true;$('status').textContent='正在讀取回次…';
-  try{const r=await transport.request({action:'list'});if(mine!==epoch)return;const rows=r.entries.filter(e=>e.kind==='mock');$('status').textContent=rows.length?'自行選擇要練習的回次；已完成的回次可以查看答案。':'目前還沒有開放的模擬試題。';$('list').hidden=false;$('list').innerHTML=rows.map(e=>'<button type="button" data-chapter="'+esc(e.id)+'"><strong>'+esc(e.label)+'</strong><small>'+ (e.progress?'已完成 · '+e.progress.score+'／'+e.progress.maxScore:'尚未作答 · '+e.questionCount+' 題')+'</small></button>').join('');$('list').querySelectorAll('button').forEach(b=>b.onclick=()=>load(b.dataset.chapter));}catch(e){if(mine===epoch)readFailed(e,list);}
+  try{const r=await transport.request({action:'list'});if(mine!==epoch)return;const rows=r.entries.filter(e=>e.kind==='mock');$('status').textContent=rows.length?'自行選擇要練習的回次；已完成的回次可以查看答案。':'目前還沒有開放的模擬試題。';$('list').hidden=false;$('list').innerHTML=rows.map(e=>'<button type="button" data-chapter="'+esc(e.id)+'"><strong>'+esc(e.label)+'</strong><small>'+ (e.progress?'已完成 · '+e.progress.score+'／'+e.progress.maxScore:e.receipt?'已交卷 · 成績待核對':'尚未作答 · '+e.questionCount+' 題')+'</small></button>').join('');$('list').querySelectorAll('button').forEach(b=>b.onclick=()=>load(b.dataset.chapter));}catch(e){if(mine===epoch)readFailed(e,list);}
  }
  async function loadTask(chapterId){
   try{return await transport.request({action:'task',chapterId,deferMedia:true});}
   catch(error){if(error.message!=='SERVER_OWNED_FIELD')throw error;return transport.request({action:'task',chapterId});}
  }
- async function load(chapterId){clearRetry();const mine=++epoch;busy=true;if(content)stash();pending=null;$('status').textContent='正在載入題目…';controls();
+ async function load(chapterId){clearRetry();showReceipt(null);const mine=++epoch;busy=true;if(content)stash();pending=null;$('status').textContent='正在載入題目…';controls();
   try{const next=await loadTask(chapterId);if(mine!==epoch)return;content=next;changed=false;BearStudentMedia.reset();$('title').textContent=mock?'模擬試題':'複習題本';$('list').hidden=true;$('paper').hidden=false;$('rounds').hidden=!mock;$('summary').textContent=next.label+' · '+next.questionCount+' 題';$('result').textContent='';$('questionResults').hidden=true;$('resultGrid').replaceChildren();$('blanks').checked=false;$('actions').hidden=next.status==='submitted';
    renderedEpoch=mine;
    $('questions').innerHTML=next.questions.map(q=>'<article class="student-question" tabindex="-1" data-id="'+esc(q.id)+'">'+GiftedTypedQuestion.question(q)+(q.type==='manual'?inputs.fields(q):'')+'<div class="question-result" hidden></div></article>').join('');
    let answers=next.answers||{},notice='先作答，送出後即可核對答案。';
    try{const saved=JSON.parse(localStorage.getItem(key())||'null');if(saved&&saved.revision===next.revision&&saved.draftRevision===next.draftRevision&&next.status!=='submitted'){answers=saved.answers;pending=saved.pending||null;changed=true;notice=pending?'上次送出結果尚待確認，請按原按鈕重試。':'已恢復此裝置尚未送出的答案。';}}catch{}
    setAnswers(answers);$('status').textContent=notice;BearStudentMedia.observe($('questions'));
-   if(next.status==='submitted'){showResult(next.result);try{localStorage.removeItem(key());}catch{}$('status').textContent='已收到作答紀錄。';}
+   if(next.status==='submitted'){showResult(next.result);showReceipt(next.receipt);try{localStorage.removeItem(key());}catch{}$('status').textContent='已收到作答紀錄。';}
   }catch(e){if(mine===epoch)readFailed(e,()=>load(chapterId));}finally{if(mine===epoch){busy=false;controls();}}
  }
  async function write(action){if(busy||!content||transport.readOnly||content.status==='submitted')return;
@@ -227,7 +241,7 @@
    if(!pending){if(!await transport.confirmWrite(action))return;pending={action,chapterId:content.chapterId,revision:content.revision,expectedRevision:content.draftRevision,requestId:crypto.randomUUID(),answers:collect(),confirmBlanks:$('blanks').checked};stash();}
    if(pending.action!==action){$('status').textContent='上次'+(pending.action==='submit'?'送出':'儲存')+'結果待確認，請先重試原按鈕。';return;}
    $('status').textContent=action==='submit'?'正在送出並核對…':'正在儲存…';
-   const r=await transport.request(pending);pending=null;content={...content,...r};changed=false;if(r.status==='submitted'){showResult(r.result);try{localStorage.removeItem(key());}catch{}$('status').textContent='已收到你的作答。';}else{stash();$('status').textContent='草稿已儲存，下次登入可繼續。';}
+   const r=await transport.request(pending);pending=null;content={...content,...r};changed=false;if(r.status==='submitted'){showResult(r.result);showReceipt(r.receipt);try{localStorage.removeItem(key());}catch{}$('status').textContent='已收到你的作答。';if(r.receipt)$('receipt')?.scrollIntoView?.({block:'start'});}else{stash();$('status').textContent='草稿已儲存，下次登入可繼續。';}
   }catch(e){$('status').textContent=message(e);if(['BLANKS_REQUIRE_CONFIRMATION','INVALID_ANSWERS','INVALID_CHOICE'].includes(e.message))pending=null;stash();}
   finally{busy=false;controls();}
  }

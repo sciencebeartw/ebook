@@ -65,3 +65,8 @@
 .answer-cell:focus-visible,.student-question:focus-visible { outline: 3px solid #39755b; outline-offset: 2px; }
 
 .fill-appeal select { display: block; min-height: 44px; margin-top: .3rem; font: inherit; }
+
+#receipt:not([hidden]){display:grid;gap:4px;margin:16px 0;padding:14px;border:1px solid #adcebd;border-radius:12px;background:#edf8f1;color:#164934;overflow-wrap:anywhere;scroll-margin:12px}
+#receipt.pending{background:#fff6de;border-color:#e5be73;color:#754306}
+#receipt strong,#receipt span:last-child{font-size:14px}
+#receipt span:first-of-type{font:700 clamp(15px,4.4vw,20px)/1.6 ui-monospace,monospace;user-select:all}
