@@ -20,11 +20,19 @@
    });
    root.GiftedRecentScores.reset({
     list:()=>request(owner,{action:'list'},current),
-    date:id=>owner.calendar?.reviews.find(r=>r.chapterId===id)?.date||'',
-    // 既有回執依服務端核准的單生清單；未作答項目沿用同班貼文的開放時間。
+    plan(entry){
+     const c=owner.calendar;
+     const date=(entry.planDate&&(!c||entry.scheduleRevision>c.scheduleRevision)?entry.planDate:
+      c?.reviews.find(r=>r.chapterId===entry.id)?.date||entry.planDate)||'';
+     const assigned=!!c&&!!date&&Array.from(document.querySelectorAll('.gl-calendar-post')).some(({dataset:d})=>
+      d.glClass===owner.className&&d.glDate===date&&Number(d.glPublishAt??opening(date))<=serverTime(c));
+     return {date,assigned};
+    },
+    // 僅新版服務核准的複習章節可提前作答。模擬試題仍依本班貼文及開放時刻。
     visible:entry=>{
      if(!current())return false;
      if(entry.progress||entry.receipt)return true;
+     if(entry.kind==='review'&&entry.planDate)return true;
      const calendar=owner.calendar;
      if(!calendar)return false;
      const now=serverTime(calendar);
@@ -167,7 +175,7 @@
   const back=document.createElement('button');back.type='button';back.textContent=scoreView?'‹ 返回近期成績':'返回聯絡簿';back.onclick=async()=>{if(frame?.contentWindow?.GiftedLibraryPage?.dirty()){if(!await root.swalConfirm(scoreView?'返回近期成績':'返回聯絡簿','尚未送出的答案已保留在此裝置，下次可繼續填寫。'))return;}close();};
   frame=document.createElement('iframe');frame.title=isMock?'模擬試題':'複習題本';const url=new URL('gifted-library/index.html',location.href);url.searchParams.set('target',target);if(scoreView)url.searchParams.set('via','recent');
   if(scoreView==='answer')url.searchParams.set('intent','answer');
-  url.searchParams.set('v','20261226-recent-answer');overlay.append(back,frame);document.body.append(overlay);
+  url.searchParams.set('v','20261226-review-plan');overlay.append(back,frame);document.body.append(overlay);
   if(saved.useCalendar)watchFrame(frame,url);
   frame.src=url.href;back.focus();unsubscribe=saved.auth.onAuthStateChanged(u=>{if(u?.uid!==saved.uid)close(true);});return true;
  }
@@ -209,6 +217,10 @@
    async request(body){
     if(own.readOnly&&['draft','submit','reviewFill'].includes(body.action))throw Error('TEACHER_VIEW_READ_ONLY');
     const result=await request(own,body,()=>epoch===generation&&session===own&&own.auth.currentUser?.uid===own.uid);
+    if((body.action==='draft'||body.action==='task')&&result.status==='draft'&&
+       (body.action==='draft'||result.chapterId===body.chapterId)&&typeof result.hasDraft==='boolean'){
+     root.GiftedRecentScores?.updateDraft(body.chapterId,result.hasDraft);
+    }
     if(body.action==='submit'&&result.status==='submitted')root.GiftedRecentScores?.refresh();
     if((body.action==='task'&&result.status==='submitted')||body.action==='reviewFill'){
      root.GiftedRecentScores?.updateScore(body.chapterId,result.result||result.score);
@@ -230,7 +242,10 @@
        mockPostIsOpen(dataset.glDate,own.calendar.mockOpensAt,now));
       targetDate=posts.find(post=>post.dataset.glDate===openedDate)?.dataset.glDate||posts[0]?.dataset.glDate;
      }else{
-      const dates=own.calendar.reviews.filter(r=>r.chapterId===chapterId && opening(r.date)<=now);
+      const dates=own.calendar.reviews.filter(r=>r.chapterId===chapterId && opening(r.date)<=now&&
+       Array.from(document.querySelectorAll('.gl-calendar-post')).some(({dataset:d})=>
+        d.glClass===own.className&&d.glDate===r.date&&Number(d.glPublishAt??opening(r.date))<=now));
+      if(!dates.length&&own.calendar.reviews.some(r=>r.chapterId===chapterId))throw Error('這章還沒派發，請等當週聯絡簿發布後再申請。');
       targetDate=(dates.find(r=>r.date===openedDate)||dates.at(-1))?.date;
      }
     }

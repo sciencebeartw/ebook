@@ -9,13 +9,23 @@
 .grs-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;margin:20px 2px 4px}
 .grs-head h2{font-size:21px;line-height:1.4;margin:0}
 .grs-head span{font-size:14px;font-weight:600;color:#217145}
+.grs-sort{display:flex;gap:5px;margin:10px 0 6px;padding:3px;background:#e3e8ed;border-radius:11px}
+.grs-sort button{flex:1;min-height:44px;padding:5px 0;border:0;background:transparent;color:#475569;border-radius:9px;font-size:15px;font-weight:600}
+.grs-sort button[aria-pressed=true]{background:#fff;color:#186642;box-shadow:0 1px 4px #233b3c20}
+.grs-upcoming{font-size:17px;color:#475569;margin:21px 2px 9px}
+.grs-meta{display:flex;gap:3px 9px;flex-wrap:wrap}
+.grs-meta span{white-space:nowrap}
+.grs-saved{color:#186642;font-weight:600}
+.grs-answer.grs-ahead{color:#475569;background:#edf1f6}
+.grs-answer.grs-resume{background:#196846;color:white;font-weight:600}
+.grs-row:active .grs-resume{background:#115439}
 .grs-info-text{color:#52616d;font-size:14px;line-height:1.6;margin:5px 2px 13px}
 .grs-list{background:white;border:1px solid #e3e9e6;box-shadow:0 2px 6px #25402b09;border-radius:14px;padding:0 15px}
 .grs-row{display:flex;align-items:center;gap:12px;min-height:80px;width:100%;border:0;padding:14px 1px;background:transparent;text-align:left;color:inherit;font-size:16px;line-height:1.5}
 .grs-row+.grs-row{border-top:1px solid #e5ebe8}
 .grs-info{display:grid;gap:3px;min-width:0;flex:1;overflow-wrap:anywhere}
 .grs-info strong{font-size:17px;font-weight:700;text-wrap:pretty}
-.grs-info small{color:#687782;font-size:13px}
+.grs-info small{color:#586b78;font-size:13px}
 .grs-points{white-space:nowrap;color:#227749;font-variant-numeric:tabular-nums;line-height:1.2;text-align:right}
 .grs-points strong{font-weight:750;font-size:24px}
 .grs-points small,.grs-state{font-size:14px;color:#657584}

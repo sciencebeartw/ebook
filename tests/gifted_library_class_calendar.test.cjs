@@ -183,3 +183,20 @@ test('近期成績不提前列出預約貼文的未作答項目，已交零分�
   assert.equal(f.scores.visible({...item,receipt:{submittedAt:123}}),true);
  }
 });
+test('近期成績只允許伺服器列出的預計章節提前作答，不提前派發或開放模擬',async()=>{
+ const f=fixture('115小六資優自然週日晚上班','2026-11-22','2026-11-22',{recent:true,time:'17:59:00'});
+ await new Promise(setImmediate);
+ const review={id:'grb-chapter-05',kind:'review',planDate:'2026-11-22'};
+ assert.equal(f.scores.plan(review).assigned,false);
+ assert.equal(f.scores.visible(review),true);
+ assert.equal(f.scores.visible({...review,kind:'mock',id:'grb-mock-1'}),false);
+ assert.ok(f.scores.open(review,{}));
+ assert.equal(new URL(f.frame.src).searchParams.get('intent'),'answer');
+ f.api.close();
+ assert.deepEqual(f.visible(),[]);
+ f.slots.find(s=>s.dataset.glDate===review.planDate).dataset.glPublishAt='0';
+ assert.equal(f.scores.plan(review).assigned,true);
+ const previous=f.scores;
+ f.api.close(true);
+ assert.equal(previous.open(review,{}),false);
+});
