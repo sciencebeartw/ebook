@@ -241,7 +241,22 @@
    if(!pending){if(!await transport.confirmWrite(action))return;pending={action,chapterId:content.chapterId,revision:content.revision,expectedRevision:content.draftRevision,requestId:crypto.randomUUID(),answers:collect(),confirmBlanks:$('blanks').checked};stash();}
    if(pending.action!==action){$('status').textContent='上次'+(pending.action==='submit'?'送出':'儲存')+'結果待確認，請先重試原按鈕。';return;}
    $('status').textContent=action==='submit'?'正在送出並核對…':'正在儲存…';
-   const r=await transport.request(pending);pending=null;content={...content,...r};changed=false;if(r.status==='submitted'){showResult(r.result);showReceipt(r.receipt);try{localStorage.removeItem(key());}catch{}$('status').textContent='已收到你的作答。';if(r.receipt)$('receipt')?.scrollIntoView?.({block:'start'});}else{stash();$('status').textContent='草稿已儲存，下次登入可繼續。';}
+   const r=await transport.request(pending);
+   pending=null;content={...content,...r};changed=false;
+   if(r.status==='submitted'){
+    try{localStorage.removeItem(key());}catch{}
+    $('actions').hidden=true;
+    $('status').textContent='已收到你的作答。';
+    // 通知失敗仍須顯示已收件的原始結果，不重送。
+    if(action==='submit'&&r.receipt){
+     try{await transport.showSubmissionNotice?.(content.label,content.chapterId,r.receipt);}catch{}
+    }
+    showResult(r.result);showReceipt(r.receipt);
+    const score=$('result');
+    score.tabIndex=-1;
+    score.focus({preventScroll:true});
+    score.scrollIntoView({block:'start'});
+   }else{stash();$('status').textContent='草稿已儲存，下次登入可繼續。';}
   }catch(e){$('status').textContent=message(e);if(['BLANKS_REQUIRE_CONFIRMATION','INVALID_ANSWERS','INVALID_CHOICE'].includes(e.message))pending=null;stash();}
   finally{busy=false;controls();}
  }

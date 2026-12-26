@@ -136,7 +136,7 @@
   saved.requestedTarget=null;close();session=saved;opener=trigger||document.activeElement;scrollY=root.scrollY||0;document.body.style.setProperty('--gl-scroll',-scrollY+'px');document.documentElement.classList.add('gl-open');
   overlay=document.createElement('section');overlay.className='gl-overlay';overlay.setAttribute('aria-label',target==='mock'?'模擬試題':'複習題本');
   const back=document.createElement('button');back.type='button';back.textContent='返回聯絡簿';back.onclick=async()=>{if(frame?.contentWindow?.GiftedLibraryPage?.dirty()){if(!await root.swalConfirm('返回聯絡簿','尚未送出的答案已保留在此裝置，下次可繼續填寫。'))return;}close();};
-  frame=document.createElement('iframe');frame.title=target==='mock'?'模擬試題':'複習題本';const url=new URL('gifted-library/index.html',location.href);url.searchParams.set('target',target);url.searchParams.set('v','20261226-receipt');overlay.append(back,frame);document.body.append(overlay);
+  frame=document.createElement('iframe');frame.title=target==='mock'?'模擬試題':'複習題本';const url=new URL('gifted-library/index.html',location.href);url.searchParams.set('target',target);url.searchParams.set('v','20261226-submit-dialog');overlay.append(back,frame);document.body.append(overlay);
   if(saved.useCalendar)watchFrame(frame,url);
   frame.src=url.href;back.focus();unsubscribe=saved.auth.onAuthStateChanged(u=>{if(u?.uid!==saved.uid)close(true);});return true;
  }
@@ -154,6 +154,23 @@
  function pageReady(caller){
   if(!frameStatus || frame?.contentWindow!==caller)return;
   clearTimeout(frameTimer);frame.onerror=null;frameStatus.remove();frameStatus=null;
+ }
+ function submissionNotice(label,chapterId,ticket){
+  const round=/^grb-mock-(\d+)$/.exec(chapterId);
+  const book=round?'模擬試題':'複習題本';
+  const title=round?'第 '+Number(round[1])+' 回':String(label).replace(/^(第[^章]+章)\s*[-－]\s*/, '$1 ');
+  const time=new Date(ticket.submittedAt).toLocaleString('zh-TW',{timeZone:'Asia/Taipei',hour12:false});
+  const message=!ticket.backedUp?'已收到答卷，備份待確認。請稍後重開題本，不用重寫。':
+   !ticket.scoreSaved?'已備份，成績還沒登記。請稍後重開題本，不用重寫。':'系統已保存您的作答紀錄。';
+  const html='<div class="gl-subject">'+book+'｜'+esc(title)+'</div>'+
+   '<div class="gl-slip"><div>交卷時間 <time>'+esc(time)+'</time></div>'+
+   '<div>交卷編號<code>'+esc(ticket.code)+'</code></div></div>'+
+   '<p class="gl-saved">'+message+'</p>';
+  return root.swalAlert('作業已成功送出！','','success','查看成績與解答',{
+   html,iconHtml:'<svg width="38" height="38" viewBox="0 0 40 40" aria-hidden="true"><path d="M8 20l8 8 16-17" fill="none" stroke="currentColor" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+   customClass:{popup:'gl-submission',container:'gl-submission-layer'},confirmButtonColor:'#19634f',
+   allowOutsideClick:false,allowEscapeKey:false,returnFocus:false,heightAuto:false
+  });
  }
  function getTransport(caller){if(!frame||frame.contentWindow!==caller||!session)throw Error('LOGIN_REQUIRED');const own=session,epoch=generation;
   function valid(){if(epoch!==generation||session!==own||own.auth.currentUser?.uid!==own.uid)throw Error('LOGIN_REQUIRED');}
@@ -192,6 +209,12 @@
     await new Promise((resolve,reject)=>root.sendFeedback('',targetDate.replaceAll('-','/'),'學生留言',message,resolve,
      ()=>reject(Error('送出結果待確認，請用原理由重試。')),true,{sourceClassName:own.className,clientRequestId}));
     return true;
+   },
+   showSubmissionNotice(label,chapterId,ticket){
+    valid();
+    if(frame?.contentWindow===caller&&ticket?.code&&Number.isFinite(ticket.submittedAt)){
+     return submissionNotice(label,chapterId,ticket);
+    }
    },
    async confirmWrite(action){valid();if(!own.studentPreview)return true;const ok=await root.confirmStudentPreviewAction(action==='draft'?'儲存題本草稿':'提交題本答案並登記成績');valid();return ok;}
   };
