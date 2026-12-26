@@ -29,5 +29,10 @@ for(const end of ['週六上午班','週日下午班','週日晚上班']){
 }
 assert.equal(check(grid).extra.match(/<a /g).length,1);
 assert.equal(check({notebook:pdf}).extra.match(/<a /g).length,1);
+const upload='https://firebasestorage.googleapis.com/v0/b/sciencebear-admin-ebook-attachments-sg/o/uploads%2Fadmin%2Febook%2Fscience%2Fdemo%2Fpost%2Ftest.pdf?alt=media&token=demo';
+assert(check({notebook:{...pdf,url:upload}}).extra.includes(upload));
+for(const bad of [upload.replace('science%','math%'),upload.replace('.pdf','.js'),upload.replace('-sg/','-fake/'),upload.replace('post%','bulletin%'),upload+'#inject']) {
+    assert(!check({notebook:{...pdf,url:bad}}));
+}
 ctx.BEAR_SUBJECT='/math';assert(!check({...grid,notebook:pdf}));
 console.log('三班、其他班、舊篇、單附件與雙附件通過');

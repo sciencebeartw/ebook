@@ -11408,7 +11408,8 @@ async function sendProductionStudentReport(action,payload,send) {
             if (BEAR_SUBJECT !== "/science" || !/^115小六資優自然週(?:六上午|日下午|日晚上)班$/.test(className)) return null;
             var pdf = getDailyPostDisplayOptions(post).homework?.notebook;
             if (!pdf || !Number.isInteger(pdf.lesson) || pdf.lesson < 34 || pdf.lesson > 44) return null;
-            if (!/^https:\/\/drive\.google\.com\/file\/d\/[\w-]+\/view$/.test(pdf.url) ||
+            if (!pdf || typeof pdf.url !== 'string' || pdf.url.length > 2048 ||
+                !/^https:\/\/(?:drive\.google\.com\/file\/d\/[\w-]+\/view(?:\?usp=[\w-]+)?|firebasestorage\.googleapis\.com\/v0\/b\/sciencebear-admin-ebook-attachments-sg\/o\/uploads%2Fadmin%2Febook%2Fscience%2F[^/?#\s<>"]+%2Fpost%2F[\w-]+\.pdf\?alt=media&token=[\w-]+)$/.test(pdf.url) ||
                 !/^筆記單｜[^\n<>]{1,36}$/.test(pdf.label)) return null;
             return pdf;
         }
