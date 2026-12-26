@@ -1,11 +1,39 @@
 (function(root){'use strict';
  // 只更新成績區；留言、附件及編輯中的分數維持原 DOM 與原 expected value。
+ // 獨立作業沒有成績欄，查詢後可能併回舊欄或消失。只調整這些卡，保留其他卡的編輯狀態。
+ function syncStandaloneHomework(container,fragment,cards,identity){
+  const standalone='[data-native-homework-standalone]';
+  const old=new Map([...container.querySelectorAll(standalone)].map(card=>[card.dataset.nativeHomeworkKey,card]));
+  if(!old.size&&!fragment.querySelector(standalone))return true;
+  if(!container.querySelector('.score-card'))return false;
+  const regular=new Map(cards.map(card=>[identity(card),card]));
+  let before=null;
+  for(const next of [...fragment.children].reverse()){
+   if(!next.matches(standalone)){before=regular.get(identity(next))||null;continue;}
+   const key=next.dataset.nativeHomeworkKey,previous=old.get(key);
+   old.delete(key);
+   let card=previous;
+   if(!previous||previous.innerHTML!==next.innerHTML||previous.hasAttribute('aria-busy')!==next.hasAttribute('aria-busy')){
+    if(previous?.classList.contains('active')&&next.hasAttribute('onclick')){
+     next.classList.add('active');
+     const hint=next.querySelector('.click-hint');if(hint)hint.textContent='▲';
+    }
+    previous?.remove();
+    card=next;
+   }
+   if(card.parentNode!==container||card.nextElementSibling!==before)container.insertBefore(card,before);
+   before=card;
+  }
+  for(const stale of old.values())stale.remove();
+  return true;
+ }
  root.replaceProductionGradeCards=function(container,html,selector,previousContexts,previousMakeupContexts){
   const fragment=document.createElement('template');fragment.innerHTML=html;
   function identity(card){const post=card.closest('.post-card-wrapper'),examId=card.dataset.storedExamId||card.dataset.examId||'';return JSON.stringify([card.dataset.sourceClassKey||post?.dataset.storedClassKey||post?.dataset.sourceClassKey||'',examId,examId?'':card.dataset.examColIndex||'']);}
   const fresh=new Map([...fragment.content.querySelectorAll(selector)].map(card=>[identity(card),card]));
   const cards=[...container.querySelectorAll(selector)];
   if(cards.length!==fresh.size||cards.some(card=>!fresh.has(identity(card))))return false;
+  if(container.id==='tab-content-1'&&!syncStandaloneHomework(container,fragment.content,cards,identity))return false;
   for(const card of cards){
    const next=fresh.get(identity(card));if(!next)continue;
    const restoreContexts=()=>{

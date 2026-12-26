@@ -59,6 +59,10 @@
    bindings=next;
    postBindings=nextPosts;
   }
+  function conflictingExamId(record,exam){
+   const id=record.classScore?.examId;
+   return id&&(exam.examId||exam.storedExamId)&&![exam.examId,exam.storedExamId].includes(id);
+  }
   function get(exam){if(!active||!missing(exam.score))return null;return (records.get(exam.nativeHomeworkSummaryKey) || bindings.get(examKey(exam)))||null;}
 
   function receiptState(record, unverifiedLegacy=false){
@@ -70,11 +74,11 @@
    return {status:'unconfirmed',key:record.key,label:unavailable?'暫時無法確認繳交狀態':'確認繳交狀態中',retry:unavailable};
   }
 
-  const needsLegacyTitleCheck=(record,exam)=>record?.submission?.status==='submitted'&&!exam.giftedPlanId&&
-   record.summaryTitle!==text(exam.exam||exam.examName);
+  const unverifiedLegacy=(record,exam)=>record&&!exam.giftedPlanId&&(conflictingExamId(record,exam)||
+   (record.submission?.status==='submitted'&&record.summaryTitle!==text(exam.exam||exam.examName)));
   function pendingForExam(exam){
    const record=get(exam);
-   return receiptState(record,needsLegacyTitleCheck(record,exam));
+   return receiptState(record,unverifiedLegacy(record,exam));
   }
 
   function postAssignmentKey(post,slot){return postBindings.get(postKey(post,slot))?.key||'';}
@@ -131,9 +135,9 @@
   }
   function display(exam){
    const r=get(exam);if(!r)return null;
-   const s=r.submission,submitted=s?.status==='submitted'&&!needsLegacyTitleCheck(r,exam);
+   const s=r.submission,submitted=s?.status==='submitted'&&!unverifiedLegacy(r,exam);
    if(r.state==='loaded'&&!submitted){
-    const status=receiptState(r,needsLegacyTitleCheck(r,exam));
+    const status=receiptState(r,unverifiedLegacy(r,exam));
     if(status.status==='unconfirmed')return {key:r.key,score:null,label:'暫時無法確認',note:'',retry:true};
     const label=root.AssessmentLabels?.scienceScoreStatus?.(exam,r.className,{unsubmitted:true,dueAt:r.dueAt},now());
     return label?{key:r.key,score:null,label,note:''}:null;
@@ -164,8 +168,22 @@
    if(!active)return grades;
    const attached=new Set(), relevant=[...new Set(postBindings.values())];
    const visible=(grades||[]).map(exam=>{
-    const record=relevant.find(r=>matchesNativeScore(r,exam));
-    if(!record)return exam;
+    let record=relevant.find(r=>matchesNativeScore(r,exam));
+    if(!record){
+     // 同班同日只有一份舊作業時，借用原卡觸發查詢，不先套用分數或班平均。
+     const candidate=bindings.get(examKey(exam));
+     if(!candidate||!relevant.includes(candidate)||exam.isTransferFormerClass||
+        candidate.className!==String(exam.storedClassName||exam.className||candidate.className)||
+        exam.giftedPlanId||exam.giftedSegmentId||exam.giftedPostId)return exam;
+     if(candidate.state==='loaded'){
+      // 有永久 ID 時上方已比過。缺少可比對的 ID 才採用完整標題。
+      if(conflictingExamId(candidate,exam)||!candidate.title||candidate.title!==candidate.summaryTitle)return exam;
+      record=candidate;
+     }else{
+      attached.add(candidate.key);
+      return {...exam,nativeHomeworkSummaryKey:candidate.key};
+     }
+    }
     attached.add(record.key);
     const average=Number.isFinite(record.classScore?.average), score=Number.isFinite(record.submission?.score)&&
      (missing(exam.score)||exam.gradeDisplayPending);
@@ -175,7 +193,7 @@
      ...(awaitingFirebase?{average:average?record.classScore.average.toFixed(2):''}:{}),
      ...(chart||{}),nativeHomeworkChart:!!chart,hideScoreDistribution:Boolean(awaitingFirebase&&!chart),
      ...(average?{gradeDisplayPending:false}:{}),
-     ...(score&&record.classScore?{score:record.submission.score,gradeDisplayPending:false}:{})};
+     ...(score&&record.classScore?{score:record.submission.score,scoreNum:record.submission.score,gradeDisplayPending:false}:{})};
    });
    const extra=[];
    for(const record of relevant) {
@@ -186,6 +204,7 @@
     const chart=classChart(record,record.submission?.score);
     extra.push({
      date:record.day.replaceAll('-','/')+'作業', exam:record.displayTitle||'課本作業', score:record.submission?.score ?? '',
+     scoreNum:record.submission?.score ?? null,
      giftedPlanId:record.assignment.planId, giftedSegmentId:record.assignment.segmentId,
      className:record.className, homeworkMaxScore:record.submission?.maxScore, unit:'題',
      average:Number.isFinite(record.classScore?.average)?record.classScore.average.toFixed(2):'',
@@ -193,7 +212,12 @@
      nativeHomeworkSummaryKey:record.key, nativeHomeworkStandalone:true, nativeHomeworkChecking:checking,
     });
    }
-   return extra.sort((left,right)=>date(right.date).localeCompare(date(left.date))).concat(visible);
+   // 保留既有成績與同日小考的順序，獨立作業插入所屬日期。
+   for(const card of extra){
+    const index=visible.findIndex(item=>date(item.date)<date(card.date));
+    visible.splice(index<0?visible.length:index,0,card);
+   }
+   return visible;
   }
   function refresh(){
    if(!active)return;let changed=false;

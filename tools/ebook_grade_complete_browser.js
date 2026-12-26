@@ -10,7 +10,7 @@ function extract(name){const start=source.indexOf('function '+name+'(');if(start
 
 const functions=['getDisplayLogic','getGodEditableScore','getGodEditableScoreInfo','getGodScoreHumanLabel','buildGodScoreEditBox','buildAssessmentTitleHtml','buildDailyPostExamCard','renderOldGradeCards','writeGodScoreCorrection'];
 const css=[...source.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map(m=>m[1]).join('\n');
-for(const file of ['fastwrite_grade_reader.js','fastwrite_grade_dom.js','fastwrite_ebook_grades.js','ebook_score_distribution.js'])fs.copyFileSync(path.join(repo,file),path.join(out,file));
+for(const file of ['fastwrite_grade_reader.js','fastwrite_grade_dom.js','gifted_homework_status.js','fastwrite_ebook_grades.js','ebook_score_distribution.js'])fs.copyFileSync(path.join(repo,file),path.join(out,file));
 const setup=`
 var isAdminMode=true,isDashboardDraftPreviewMode=false,ebookGodSessionId='a'.repeat(64),BEAR_SUBJECT='science',EBOOK_SCORE_MAX=200;
 var gData={className:'測試班級',foundUserKey:'student',studentKey:'student',studentName:'測試學生',feedbackHistory:[]};
@@ -22,6 +22,7 @@ window.adminModeScoreEditContext={};window.adminModeMakeupContext={};
 function escapeHtml(v){return String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 var escapeHtmlAttr=escapeHtml,escapeAdminHtml=escapeHtml,escapeInlineJs=escapeHtml;
 var safeKey=s=>s.replace(/[.#$[\\]]/g,'-'),makeDomSafeId=s=>s.replace(/[^a-zA-Z0-9_-]/g,'_');
+var getUnlinkedHomeworkGrades=()=>[];
 var ClassSessionPlan={isSelfMarked:()=>false};var SVG={target:'',edit:''};
 var canUseAdminModeReview=()=>true,isHomeworkColumnTitle=()=>false,isHomeworkMissingScore=()=>false,isHomePracticeScoreTitle=()=>false,isMathAdvancedGuidanceExam=()=>false,isCurrentStudentEnrollmentExemptExam=()=>false;
 var getMathAdvancedGuidanceStandard=()=>null,getFeedbackOverrideNum=()=>null,shouldShowGodMakeupReview=()=>false;
@@ -69,6 +70,45 @@ window.runResilienceSuite=async()=>{var results=[];isAdminMode=true;canUseAdminM
  assert(document.documentElement.scrollWidth<=innerWidth+1,'沒有水平溢出');return results;
 };
 window.drawGrade=draw;
+window.runHomeworkSuite=async()=>{
+ const results=[],container=document.querySelector('#tab-content-1'),className=gData.className;
+ const current={...grade(),date:'2026/12/26小考',score:'90',scoreNum:90,exam:'生物第9章 神經系統'};
+ const legacy={...current,date:'2026/10/11作業',exam:'常見的力',score:'15',scoreNum:15,examId:'old',storedExamId:'old',colIndex:6};
+ const posts=[{date:'2026/10/11',hw1:'https://example.org/old'},{date:'2026/11/07',hw1:'https://example.org/other'}];
+ const api=window.GiftedHomeworkStatus;
+ let rows=[current,legacy];
+ isAdminMode=true;canUseAdminModeReview=()=>true;
+ window.GiftedEbook={assignmentFromHref:url=>({planId:url.split('/').pop(),segmentId:'week-1'}),readSummary:async a=>{
+   if(a.planId==='other')throw Error('offline');
+   return {planId:'old',classId:className,grades:[{lessonDate:posts[0].date,targetId:'week-1',title:legacy.exam,submission:{status:'submitted',score:12,maxScore:19,submittedAt:5},classScore:{examId:'old',count:3,average:12}}]};
+ }};
+ function render(partial){api.observe(posts,rows,className);renderOldGradeCards(rows,partial);}
+ window.refreshNativeHomeworkDisplays=()=>render(true);
+ api.activate('offline-fixture');render(false);
+ const cards=()=>[...container.querySelectorAll('.score-card')];
+ assert(cards().length===3&&cards()[0].textContent.includes('12/26')&&cards()[1].textContent.includes('11/07')&&cards()[2].textContent.includes('15分'),'日期順序及舊作業去重');
+ results.push('dates-and-legacy');
+ cards()[0].classList.add('active');
+ const input=cards()[0].querySelector('input[type=number]');input.focus();input.value='88';
+ assert(document.activeElement===input,'編輯欄可輸入');
+ await api.load('other|week-1');
+ assert(!container.querySelector('[aria-busy]')&&cards().length===2,'失敗後移除查詢卡');
+ assert(input.isConnected&&input.value==='88'&&document.activeElement===input,'保留老師輸入');
+ results.push('failure-cleanup','preserve-edit');
+ await api.load('old|week-1');
+ assert(cards().length===2&&cards()[1].textContent.includes('15分')&&cards()[1].textContent.includes('12.00'),'合併保留手登');
+ results.push('manual-score');
+ input.blur();isAdminMode=false;canUseAdminModeReview=()=>false;
+ api.activate('second-fixture');rows=[current];render(false);
+ assert(cards().length===3,'兩筆獨立作業');
+ await api.load('old|week-1');await api.load('other|week-1');
+ assert(cards().length===2&&!container.querySelector('[aria-busy]')&&cards()[1].textContent.includes('12分'),'獨立作業完成顯示');
+ rows.push(legacy);render(true);
+ assert(cards().length===2&&!container.querySelector('[data-native-homework-standalone]'),'成績欄到達後去重');
+ assert(document.documentElement.scrollWidth<=innerWidth+1,'版面寬度');
+ results.push('standalone-complete','merge-late-column','no-overflow');
+ return results;
+};
 `;
-fs.writeFileSync(path.join(out,'fixture.html'),'<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>'+css+'\nbody{display:block!important;margin:0;padding:12px}#fixture{max-width:900px;margin:auto}#tab-content-1{display:block}textarea{width:90%;min-height:80px}</style></head><body><div id="fixture"><div style="height:190px"></div><div class="post-card-wrapper" data-stored-class-key="測試班級"><div id="daily"></div><textarea id="comment" aria-label="留言"></textarea></div><div id="tab-content-1"></div><div style="height:700px"></div></div><script src="ebook_score_distribution.js"></script><script>'+setup+'</script><script src="fastwrite_grade_reader.js"></script><script src="fastwrite_grade_dom.js"></script><script src="fastwrite_ebook_grades.js"></script><script>'+functions.map(extract).join('\n')+'\n'+checks+'</script></body></html>');
+fs.writeFileSync(path.join(out,'fixture.html'),'<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>'+css+'\nbody{display:block!important;margin:0;padding:12px}#fixture{max-width:900px;margin:auto}#tab-content-1{display:block}textarea{width:90%;min-height:80px}</style></head><body><div id="fixture"><div style="height:190px"></div><div class="post-card-wrapper" data-stored-class-key="測試班級"><div id="daily"></div><textarea id="comment" aria-label="留言"></textarea></div><div id="tab-content-1"></div><div style="height:700px"></div></div><script src="ebook_score_distribution.js"></script><script>'+setup+'</script><script src="fastwrite_grade_reader.js"></script><script src="fastwrite_grade_dom.js"></script><script src="gifted_homework_status.js"></script><script src="fastwrite_ebook_grades.js"></script><script>'+functions.map(extract).join('\n')+'\n'+checks+'</script></body></html>');
 console.log(JSON.stringify({inlineScriptsParsed:scripts,fixture:path.join(out,'fixture.html')}));
