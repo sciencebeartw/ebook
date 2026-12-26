@@ -58,9 +58,10 @@
         requestId, expectedRevision, answers: draft.answers, confirmBlanks: confirmBlanks === true };
       write(state); return copy(state.pending);
     }
-    async function flush() {
+    async function flush(onlyAction) {
       ensureActive(); if (running) fail('REQUEST_IN_FLIGHT');
       const state = read(); if (!state.pending) return { status: 'idle' };
+      if (onlyAction && state.pending.action !== onlyAction) fail('PENDING_REQUEST_EXISTS');
       running = true;
       try {
         // 未收到確認以前（含離線／逾時／登入過期／衝突），原requestId與答案都保留。
@@ -72,7 +73,11 @@
           (pending.action === 'submit' && (result.status !== 'submitted' || typeof result.receiptId !== 'string' || !result.receiptId))) fail('SERVER_RECEIPT_INVALID');
         current.pending = null;
         // 網路等待時新填的答案保留，不被較舊的儲存回覆覆蓋。
-        if (current.draft && current.draft.expectedRevision === pending.expectedRevision) current.draft.expectedRevision = result.revision;
+        if (current.draft && current.draft.expectedRevision === pending.expectedRevision) {
+          // 已備份的舊副本不應在另一台裝置接續後蓋住較新的雲端答案。
+          if (pending.action === 'draft' && stable(current.draft.answers) === stable(pending.answers)) current.draft = null;
+          else current.draft.expectedRevision = result.revision;
+        }
         if (pending.action === 'submit') current.lastReceipt = { status: result.status, receiptId: result.receiptId, revision: result.revision, submittedAt: result.submittedAt };
         write(current); return { status: pending.action === 'submit' ? 'submitted' : 'saved', result };
       } finally { running = false; }

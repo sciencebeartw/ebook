@@ -47,9 +47,21 @@
   close(!!lastOwner&&lastOwner!==user.uid);studentSession=session;owner=lastOwner=user.uid;auth=session.auth;studentName=session.studentName;activeAssignment=assignment;
   overlay=document.createElement('section');overlay.className='gifted-entry';overlay.setAttribute('aria-label','資優自然課本作業');
   const back=document.createElement('button');back.type='button';back.textContent='返回聯絡簿';
-  back.onclick=async()=>{if(session.readOnly){close(false);return;}const ok=await root.swalConfirm('返回聯絡簿','尚未送出的答案會保留在此裝置，下次可繼續填寫。');if(ok)close(false);};
+  back.onclick=async()=>{
+   const current=frame,page=current?.contentWindow?.GiftedDraftPage;
+   if(back.disabled)return;
+   back.disabled=true;
+   try{
+    if(page){
+     const saved=await page.beforeLeave();
+     if(frame!==current||saved==='busy')return;
+     if(!saved&&!await root.swalConfirm('返回聯絡簿','雲端還沒確認最新答案。現在離開，換裝置可能看不到最新進度。仍要離開嗎？'))return;
+    }else if(current?.contentWindow?.GiftedLibraryPage?.dirty()&&!await root.swalConfirm('離開作答頁','尚未儲存到雲端，仍要離開嗎？'))return;
+    if(frame===current)close(false);
+   }finally{back.disabled=false;}
+  };
   frame=document.createElement('iframe');frame.title='資優自然課本作業';
-  const url=new URL('gifted/index.html',location.href);url.searchParams.set('v','20261122-inline-first-image');url.searchParams.set('plan',assignment.planId);url.searchParams.set('segment',assignment.segmentId);
+  const url=new URL('gifted/index.html',location.href);url.searchParams.set('v','20261226-cloud-draft');url.searchParams.set('plan',assignment.planId);url.searchParams.set('segment',assignment.segmentId);
   overlay.append(back,frame);lockPage(opener);document.body.append(overlay);frame.src=url.href;back.focus({preventScroll:true});
   unsubscribe=auth.onAuthStateChanged(next=>{if(next?.uid!==owner)close(true);});
   return true;
@@ -68,7 +80,7 @@
   const preview=studentSession.studentPreview;
   return Object.freeze({sessionUid:uid,studentName,readOnly:studentSession.readOnly,studentPreview:preview,
    activity(){valid();root.markEbookGodSessionActivity?.();},
-   async confirmWrite(action){valid();if(!preview)return true;const ok=await root.confirmStudentPreviewAction(action==='requestCorrection'?'送出正式答案更正申請':action==='draft'?'儲存作業草稿':'提交本週作業並登記正式成績');valid();return ok;},
+   async confirmWrite(action){valid();if(!preview)return true;const ok=await root.confirmStudentPreviewAction(action==='autoDraft'?'啟用本次作答的草稿自動儲存（每次修改都會寫入雲端，不會交卷）':action==='requestCorrection'?'送出正式答案更正申請':action==='draft'?'儲存作業草稿':'提交本週作業並登記正式成績');valid();return ok;},
    async request(body){
     if(body.action!=='task'||body.deferMedia!==true)return send(body);
     const session=studentSession;

@@ -7,7 +7,7 @@
  const recentAnswer=recent&&params.get('intent')==='answer';
  const canAnswerRecent=task=>recentAnswer&&task.chapterId===target&&task.status==='draft'&&content?.status!=='submitted';
  let transport,content=null,busy=false,changed=false,epoch=0,pending=null;
- let renderedEpoch,mediaQueue;
+ let renderedEpoch,mediaQueue,sync,conflict=false;
  function refreshImage(image){
   if(!content||renderedEpoch!==epoch)return null;
   const {chapterId,revision}=content,generation=epoch;
@@ -48,9 +48,61 @@
  const message=e=>messages[e.message]||'連線暫時未完成，答案已保留，請重試。';
  const key=()=> 'gifted-library-draft-v1:'+transport.sessionUid+':'+content.chapterId;
  function collect(){return Object.fromEntries(content.questions.map(q=>{const el=$('questions').querySelector('[data-id="'+CSS.escape(q.id)+'"]');return [q.id,q.type==='manual'?inputs.read(q,el):q.type==='multiple'?[...el.querySelectorAll('input:checked')].map(x=>x.value):el.querySelector('input:checked')?.value||null];}));}
- function stash(){if(!content||content.status==='submitted'||transport.readOnly)return;try{if(!changed&&!pending){localStorage.removeItem(key());return;}localStorage.setItem(key(),JSON.stringify({revision:content.revision,draftRevision:content.draftRevision,answers:collect(),pending}));}catch{}}
+ function stopSync(){sync?.dispose();sync=null;conflict=false;GiftedDraftSync.status('');}
+ function writable(){return content&&content.status==='draft'&&!transport.readOnly&&(!recent||canAnswerRecent(content));}
+ // 儲存回覆到達前關頁，只有雲端內容與原請求一致時才接續傳送新編輯。
+ function ackMatches(saved,next){
+  const req=saved.pending;
+  if(req?.action!=='draft'||req.chapterId!==next.chapterId||req.expectedRevision+1!==next.draftRevision)return false;
+  const normalize=a=>Object.entries(a||{}).filter(([,v])=>v!=null&&(!Array.isArray(v)||v.length)).sort(([x],[y])=>x.localeCompare(y));
+  return JSON.stringify(normalize(req.answers))===JSON.stringify(normalize(next.answers));
+ }
+ function startSync(){
+  if(!writable()||pending?.action==='submit')return;
+  sync=GiftedDraftSync.create({
+   allow:()=>transport.confirmWrite('autoDraft'),
+   report(state,e){
+    if(e?.message==='DRAFT_CONFLICT'||e?.message==='FORMAL_ALREADY_SUBMITTED'){
+     conflict=true;controls();
+     $('status').textContent=message(e);
+    }
+    GiftedDraftSync.status(state,conflict?'其他裝置已更新，請重新載入核對。':e&&state==='error'?message(e):'');
+   },
+   async save(){
+    if(!writable()||conflict||pending&&pending.action!=='draft')throw Error('DRAFT_CONFLICT');
+    const id=content.chapterId;
+    if(!pending){
+     pending={action:'draft',chapterId:id,revision:content.revision,expectedRevision:content.draftRevision,
+      requestId:crypto.randomUUID(),answers:collect(),confirmBlanks:false};
+     stash();
+    }
+    const sent=pending;
+    if(sent.action!=='draft'||sent.chapterId!==id||sent.revision!==content.revision||sent.expectedRevision!==content.draftRevision)throw Error('DRAFT_CONFLICT');
+    let r;
+    try{r=await transport.request(sent);}catch(e){
+     if(['INVALID_ANSWERS','INVALID_CHOICE','INVALID_FILL_SLOT'].includes(e.message)){pending=null;stash();}
+     throw e;
+    }
+    if(r.status!=='draft'||r.draftRevision!==sent.expectedRevision+1)throw Error('DRAFT_CONFLICT');
+    content.draftRevision=r.draftRevision;content.answers=sent.answers;
+    pending=null;changed=JSON.stringify(collect())!==JSON.stringify(sent.answers);
+    stash();
+    if(!changed)$('status').textContent='交卷後才能查看成績與解答。';
+    return changed;
+   }
+  });
+  if(changed)sync.changed();
+ }
+ async function beforeLeave(){
+  if(busy)return 'busy';
+  if(!sync)return !changed;
+  return await sync.flush()&&!changed;
+ }
+ GiftedDraftSync.connect(()=>sync);
+ window.GiftedDraftPage={beforeLeave};
+ function stash(){if(!content||content.status==='submitted'||transport.readOnly)return;try{if(!changed&&!pending){localStorage.removeItem(key());return;}localStorage.setItem(key(),JSON.stringify({revision:content.revision,draftRevision:content.draftRevision,answers:collect(),pending}));}catch{$('status').textContent='無法暫存到這台裝置，請等雲端儲存完成再離開。';}}
  function setAnswers(answers){for(const q of content.questions){const el=$('questions').querySelector('[data-id="'+CSS.escape(q.id)+'"]');if(q.type==='manual')inputs.restore(q,el,answers[q.id]);else{const chosen=Array.isArray(answers[q.id])?answers[q.id]:[answers[q.id]];el.querySelectorAll('input').forEach(i=>i.checked=chosen.includes(i.value));}}}
- function controls(){ $('save').disabled=$('submit').disabled=busy||transport.readOnly;$('reload').disabled=busy;$('rounds').disabled=busy;$('questions').querySelectorAll('input,textarea').forEach(el=>{if(!el.closest('.fill-appeal'))el.disabled=busy||transport.readOnly||content?.status==='submitted';});}
+ function controls(){ $('save').disabled=$('submit').disabled=busy||transport.readOnly;$('reload').disabled=busy;$('rounds').disabled=busy;$('questions').querySelectorAll('input,textarea').forEach(el=>{if(!el.closest('.fill-appeal'))el.disabled=busy||transport.readOnly||content?.status==='submitted'||pending?.action==='submit'||conflict;});}
  function addTeacherReview(line,context,feedback){
   const ask=document.createElement('button'),form=document.createElement('form'),reason=document.createElement('textarea');
   const title=document.createElement('label'),send=document.createElement('button'),notice=document.createElement('span');
@@ -222,14 +274,14 @@
   retryRead.hidden=false;
   retryRead.onclick=()=>{clearRetry();again();};
  }
- async function list(){clearRetry();const mine=++epoch;content=null;pending=null;changed=false;$('title').textContent='模擬試題';$('paper').hidden=true;$('list').hidden=true;$('rounds').hidden=true;$('status').textContent='正在讀取回次…';
+ async function list(){stopSync();clearRetry();const mine=++epoch;content=null;pending=null;changed=false;$('title').textContent='模擬試題';$('paper').hidden=true;$('list').hidden=true;$('rounds').hidden=true;$('status').textContent='正在讀取回次…';
   try{const r=await transport.request({action:'list'});if(mine!==epoch)return;const rows=r.entries.filter(e=>e.kind==='mock');$('status').textContent=rows.length?'自行選擇要練習的回次；已完成的回次可以查看答案。':'目前還沒有開放的模擬試題。';$('list').hidden=false;$('list').innerHTML=rows.map(e=>'<button type="button" data-chapter="'+esc(e.id)+'"><strong>'+esc(e.label)+'</strong><small>'+ (e.progress?'已完成 · '+e.progress.score+'／'+e.progress.maxScore:e.receipt?'已交卷 · 成績待核對':e.hasDraft?'繼續作答 · 已儲存草稿':(r.draftStatusUnavailable?'開啟試題':'尚未作答')+' · '+e.questionCount+' 題')+'</small></button>').join('');$('list').querySelectorAll('button').forEach(b=>b.onclick=()=>load(b.dataset.chapter));}catch(e){if(mine===epoch)readFailed(e,list);}
  }
  async function loadTask(chapterId){
   try{return await transport.request({action:'task',chapterId,deferMedia:true});}
   catch(error){if(error.message!=='SERVER_OWNED_FIELD')throw error;return transport.request({action:'task',chapterId});}
  }
- async function load(chapterId){clearRetry();showReceipt(null);const mine=++epoch;busy=true;if(content)stash();pending=null;$('status').textContent='正在載入題目…';controls();
+ async function load(chapterId){stopSync();clearRetry();showReceipt(null);const mine=++epoch;busy=true;if(content)stash();pending=null;$('status').textContent='正在載入題目…';controls();
   try{const next=await loadTask(chapterId);if(mine!==epoch)return;
    if(recent&&(next.chapterId!==target||(next.status!=='submitted'&&!canAnswerRecent(next)))){
     $('paper').hidden=true;$('title').textContent='交卷紀錄待核對';
@@ -239,8 +291,8 @@
    renderedEpoch=mine;
    $('questions').innerHTML=next.questions.map(q=>'<article class="student-question" tabindex="-1" data-id="'+esc(q.id)+'">'+GiftedTypedQuestion.question(q)+(q.type==='manual'?inputs.fields(q):'')+'<div class="question-result" hidden></div></article>').join('');
    let answers=next.answers||{},notice=next.hasDraft?'已載入儲存的草稿，請繼續作答。':'先作答，送出後即可核對答案。';
-   try{const saved=JSON.parse(localStorage.getItem(key())||'null');if(saved&&saved.revision===next.revision&&saved.draftRevision===next.draftRevision&&next.status!=='submitted'){answers=saved.answers;pending=saved.pending||null;changed=true;notice=pending?'上次送出結果尚待確認，請按原按鈕重試。':'已恢復此裝置尚未送出的答案。';}}catch{}
-   setAnswers(answers);$('status').textContent=notice;BearStudentMedia.observe($('questions'));
+   try{const saved=JSON.parse(localStorage.getItem(key())||'null');if(saved&&saved.revision===next.revision&&writable()&&(saved.draftRevision===next.draftRevision||ackMatches(saved,next))){answers=saved.answers;pending=saved.draftRevision===next.draftRevision?saved.pending||null:null;changed=true;notice=pending?'上次送出結果尚待確認，請按原按鈕重試。':'已恢復此裝置尚未送出的答案。';}}catch{}
+   setAnswers(answers);$('status').textContent=notice;startSync();BearStudentMedia.observe($('questions'));
    if(next.status==='submitted'){
     if(recent){
      $('receipt').before($('result'));
@@ -255,12 +307,22 @@
  async function write(action){if(busy||!content||transport.readOnly||content.status==='submitted'||(recent&&!canAnswerRecent(content)))return;
   busy=true;controls();
   try{
-   if(!pending){if(!await transport.confirmWrite(action))return;pending={action,chapterId:content.chapterId,revision:content.revision,expectedRevision:content.draftRevision,requestId:crypto.randomUUID(),answers:collect(),confirmBlanks:$('blanks').checked};stash();}
+   if(action==='draft'){
+    if(!sync||conflict){$('status').textContent=conflict?messages.DRAFT_CONFLICT:'上次交卷尚待確認，請重新載入查詢。';return;}
+    if(!sync.pending())sync.changed();
+    await sync.retry();return;
+   }
+   if(action!=='submit'||conflict||sync&&!await sync.flush())return;
+   if(!await transport.confirmWrite('submit'))return;
+   if(!pending){pending={action:'submit',chapterId:content.chapterId,revision:content.revision,expectedRevision:content.draftRevision,requestId:crypto.randomUUID(),answers:collect(),confirmBlanks:$('blanks').checked};stash();}
    if(pending.action!==action){$('status').textContent='上次'+(pending.action==='submit'?'送出':'儲存')+'結果待確認，請先重試原按鈕。';return;}
    $('status').textContent=action==='submit'?'正在送出並核對…':'正在儲存…';
+   if(pending.action!=='submit'||pending.chapterId!==content.chapterId||pending.revision!==content.revision)return;
    const r=await transport.request(pending);
+   if(r.status!=='submitted')throw Error('RETRY_OR_CHECK_RECEIPT');
    pending=null;content={...content,...r};changed=false;
    if(r.status==='submitted'){
+    stopSync();
     try{localStorage.removeItem(key());}catch{}
     $('actions').hidden=true;
     $('status').textContent='已收到你的作答。';
@@ -273,11 +335,23 @@
     score.tabIndex=-1;
     score.focus({preventScroll:true});
     score.scrollIntoView({block:'start'});
-   }else{stash();$('status').textContent='草稿已儲存，下次登入可繼續。';}
-  }catch(e){$('status').textContent=message(e);if(['BLANKS_REQUIRE_CONFIRMATION','INVALID_ANSWERS','INVALID_CHOICE'].includes(e.message))pending=null;stash();}
+   }
+  }catch(e){$('status').textContent=message(e);if(['BLANKS_REQUIRE_CONFIRMATION','INVALID_ANSWERS','INVALID_CHOICE'].includes(e.message)){
+    pending=null;if(!sync)startSync();
+   }else if(e.message==='DRAFT_CONFLICT'){conflict=true;}
+   stash();}
   finally{busy=false;controls();}
  }
- $('questions').addEventListener('input',event=>{if(content?.status==='submitted'||!inputs.acceptEdit(event.target))return;changed=true;stash();});$('save').onclick=()=>write('draft');$('submit').onclick=()=>write('submit');$('reload').onclick=()=>content&&load(content.chapterId);$('rounds').onclick=()=>{stash();list();};BearStudentMedia.bind($('questions'),refreshImage);
+ $('questions').addEventListener('input',event=>{if(!writable()||!sync||busy||conflict||pending?.action==='submit'||!inputs.acceptEdit(event.target))return;changed=true;stash();sync.changed();});$('save').onclick=()=>write('draft');$('submit').onclick=()=>write('submit');$('reload').onclick=async()=>{
+  if(!content||busy)return;
+  if(conflict){
+   if(!await transport.confirmReload())return;
+   pending=null;changed=false;try{localStorage.removeItem(key());}catch{}
+  }else if((await beforeLeave())!==true&&pending?.action!=='submit')return;
+  load(content.chapterId);
+ };
+ $('rounds').onclick=async()=>{if(await beforeLeave()===true)list();};
+ BearStudentMedia.bind($('questions'),refreshImage);
  window.GiftedLibraryPage={dirty:()=>changed};
  try{
   if(parent===window)throw Error('LOGIN_REQUIRED');

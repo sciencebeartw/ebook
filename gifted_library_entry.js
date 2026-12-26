@@ -172,10 +172,22 @@
   saved.requestedTarget=null;close();session=saved;opener=trigger||document.activeElement;scrollY=root.scrollY||0;document.body.style.setProperty('--gl-scroll',-scrollY+'px');document.documentElement.classList.add('gl-open');
   const isMock=target==='mock'||target.startsWith('grb-mock-');
   overlay=document.createElement('section');overlay.className='gl-overlay';overlay.setAttribute('aria-label',isMock?'模擬試題':'複習題本');
-  const back=document.createElement('button');back.type='button';back.textContent=scoreView?'‹ 返回近期成績':'返回聯絡簿';back.onclick=async()=>{if(frame?.contentWindow?.GiftedLibraryPage?.dirty()){if(!await root.swalConfirm(scoreView?'返回近期成績':'返回聯絡簿','尚未送出的答案已保留在此裝置，下次可繼續填寫。'))return;}close();};
+  const back=document.createElement('button');back.type='button';back.textContent=scoreView?'‹ 返回近期成績':'返回聯絡簿';back.onclick=async()=>{
+   const current=frame,page=current?.contentWindow?.GiftedDraftPage;
+   if(back.disabled)return;
+   back.disabled=true;
+   try{
+    if(page){
+     const saved=await page.beforeLeave();
+     if(frame!==current||saved==='busy')return;
+     if(!saved&&!await root.swalConfirm(scoreView?'返回近期成績':'返回聯絡簿','雲端還沒確認最新答案。現在離開，換裝置可能看不到最新進度。仍要離開嗎？'))return;
+    }else if(current?.contentWindow?.GiftedLibraryPage?.dirty()&&!await root.swalConfirm('離開作答頁','尚未儲存到雲端，仍要離開嗎？'))return;
+    if(frame===current)close(false);
+   }finally{back.disabled=false;}
+  };
   frame=document.createElement('iframe');frame.title=isMock?'模擬試題':'複習題本';const url=new URL('gifted-library/index.html',location.href);url.searchParams.set('target',target);if(scoreView)url.searchParams.set('via','recent');
   if(scoreView==='answer')url.searchParams.set('intent','answer');
-  url.searchParams.set('v','20261226-review-plan');overlay.append(back,frame);document.body.append(overlay);
+  url.searchParams.set('v','20261226-cloud-draft');overlay.append(back,frame);document.body.append(overlay);
   if(saved.useCalendar)watchFrame(frame,url);
   frame.src=url.href;back.focus();unsubscribe=saved.auth.onAuthStateChanged(u=>{if(u?.uid!==saved.uid)close(true);});return true;
  }
@@ -267,7 +279,8 @@
      return submissionNotice(label,chapterId,ticket);
     }
    },
-   async confirmWrite(action){valid();if(!own.studentPreview)return true;const ok=await root.confirmStudentPreviewAction(action==='draft'?'儲存題本草稿':'提交題本答案並登記成績');valid();return ok;}
+   async confirmReload(){valid();return root.swalConfirm('重新載入雲端答案？','這台裝置尚未同步的答案將由雲端版本取代。');},
+   async confirmWrite(action){valid();if(!own.studentPreview)return true;const ok=await root.confirmStudentPreviewAction(action==='autoDraft'?'啟用本次作答的草稿自動儲存（每次修改都會寫入雲端，不會交卷）':action==='draft'?'儲存題本草稿':'提交題本答案並登記成績');valid();return ok;}
   };
  }
  document.addEventListener('click',event=>{if(event.defaultPrevented||event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;const a=event.target.closest?.('a[data-gifted-library]');if(a&&open(a.dataset.giftedLibrary,a))event.preventDefault();});

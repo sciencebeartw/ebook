@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const questionLabel=q=>q.paperLabel||'章內第 '+q.sourceIndex+' 題';
 const query=new URLSearchParams(location.search),transport=window.GiftedStudentTransport;let actor,task,box,answers={},questionIndex=0,busy=false,tabId,releaseTab,conflictTask;
-let mediaRefresh,gradeRefresh,answerRetry,submissionResult=null,latestSummary=null,resultRead=null;
+let mediaRefresh,gradeRefresh,sync,submissionResult=null,latestSummary=null,resultRead=null;
 // 延用 v17 的分頁鎖：重新整理保留同一草稿；複製分頁取得獨立編輯副本。
 async function reserveTab(){
  if(tabId)return;
@@ -28,10 +28,10 @@ function refreshImage(image){
  mediaRefresh||=GiftedMediaRefresh.create({getTask:()=>task,request:body=>student('refreshMedia',body)});
  return mediaRefresh.refreshImage(image);
 }
-function controls(){let state;try{state=box?.snapshot();}catch{state={invalid:true};}const locked=isReadOnly()||busy||!task||!!task.submission||!!state?.pending||!!conflictTask||state?.invalid;
+function controls(){let state;try{state=box?.snapshot();}catch{state={invalid:true};}const locked=isReadOnly()||busy||!task||!!task.submission||state?.pending?.action==='submit'||!!conflictTask||state?.invalid;
  document.querySelectorAll('#questionCard input[name=answer]').forEach(el=>el.disabled=!!locked);
  for(const id of ['save','submit','blanks'])$(id).disabled=!!locked;
- $('retry').hidden=!state?.pending||!!conflictTask;$('retry').disabled=busy;
+ $('retry').hidden=state?.pending?.action!=='submit'||!!conflictTask;$('retry').disabled=busy;
  $('useServer').disabled=busy;$('keepLocal').disabled=busy||!!conflictTask?.submission;
  $('refreshSummary').disabled=busy||!task;document.querySelectorAll('[data-actor]').forEach(el=>el.disabled=busy);
 }
@@ -66,7 +66,7 @@ function paint(){
   promptMedia+options;
  window.GiftedProperNames?.decorate($('questionCard'),q.prompt);
  BearStudentMedia.observe($('questionCard'));
- $('questionCard').querySelectorAll('input[name=answer]').forEach(el=>el.onchange=()=>{if(isReadOnly())return;try{answers[q.id]=el.value;box.saveLocalDraft(answers,task.revision);$('studentStatus').textContent='已暫存本機；送出後才正式登記。';paint();}catch(e){error(e);}});
+ $('questionCard').querySelectorAll('input[name=answer]').forEach(el=>el.onchange=()=>{if(isReadOnly()||!sync||busy||conflictTask||task.submission)return;try{answers[q.id]=el.value;box.saveLocalDraft(answers,task.revision);sync.changed();$('studentStatus').textContent='提交後才會正式登記成績。';paint();}catch(e){error(e);}});
  paintAnswerGrid();
  $('previous').disabled=questionIndex===0;$('next').disabled=questionIndex===task.questions.length-1;controls();
 }
@@ -123,51 +123,79 @@ async function loadTask(){
  try{return await student('task',{deferMedia:true});}
  catch(error){if(error.message!=='SERVER_OWNED_FIELD')throw error;return student('task');}
 }
-async function load(){answerRetry?.dispose();gradeRefresh?.dispose();box?.close({erase:false});task=await loadTask();submissionResult=null;latestSummary=null;$('result').innerHTML='';$('receipt').textContent='';$('resultStatus').textContent='';$('resultSection').hidden=!task.submission;$('submitSection').hidden=isReadOnly()||!!task.submission;conflictTask=null;$('conflict').hidden=true;$('workspace').hidden=false;$('login').hidden=true;$('studentName').textContent=task.classId+' · '+(transport?transport.studentName:'測試學生 '+actor.toUpperCase());$('studentTitle').innerHTML=esc(task.chapterLabel)+'<span class="scope-label">'+esc(task.label)+'</span>';$('assignmentInfo').textContent='本次 '+task.questions.length+' 題 · '+'成績只計本次範圍。';
+async function load(){stopSync();gradeRefresh?.dispose();box?.close({erase:false});task=await loadTask();submissionResult=null;latestSummary=null;$('result').innerHTML='';$('receipt').textContent='';$('resultStatus').textContent='';$('resultSection').hidden=!task.submission;$('submitSection').hidden=isReadOnly()||!!task.submission;conflictTask=null;$('conflict').hidden=true;$('workspace').hidden=false;$('login').hidden=true;$('studentName').textContent=task.classId+' · '+(transport?transport.studentName:'測試學生 '+actor.toUpperCase());$('studentTitle').innerHTML=esc(task.chapterLabel)+'<span class="scope-label">'+esc(task.label)+'</span>';$('assignmentInfo').textContent='本次 '+task.questions.length+' 題 · '+'成績只計本次範圍。';
  box=null;
  if(!isReadOnly()){await reserveTab();box=GiftedAnswerOutbox.create({storage:localStorage,scope:{sessionUid:transport?transport.sessionUid:'v21-test-'+(query.get('fixture')||'default')+'-'+actor,planId:task.planId,segmentId:task.segmentId,scopeRevision:task.scopeRevision,tabId},transport:learning});}
  // 收件回覆曾遺失，但重新整理已取得正式收據時，清掉待重送狀態；不重寫伺服器首答。
  if(task.submission&&box?.snapshot().pending)box.resolveConflict(task,'server');
  const local=box?.snapshot()||{};answers=structuredClone(!task.submission&&local.draft?local.draft.answers:task.answers);
- if(local.pending)$('studentStatus').textContent='上次送出尚未確認；連線恢復後會自動重試，不必重填。';
+ if(local.pending?.action==='submit')$('studentStatus').textContent='上次提交尚未確認，請按「重試原本的送出」查核。';
+ else if(local.pending?.action==='draft')$('studentStatus').textContent='正在確認上次儲存的草稿。';
  else if(local.draft&&!task.submission&&local.draft.expectedRevision!==task.revision)showConflict(task);
- else $('studentStatus').textContent=isReadOnly()?'老師查看 · '+(task.submission?'學生已提交。':'學生尚未提交。'):local.draft&&!task.submission?'已恢復本機答案。':'可以開始作答。';
+ else $('studentStatus').textContent=isReadOnly()?'老師查看 · '+(task.submission?'學生已提交。':'學生尚未提交。'):local.draft&&!task.submission?'已恢復本機答案。':!task.submission&&valuesCount()?'已載入雲端草稿，請繼續作答。':'可以開始作答。';
  $('question').innerHTML=task.questions.map(q=>`<option value="${q.id}">${esc(questionLabel(q))}</option>`).join('');paint();startSummary();
  $('correctionRequest').hidden=true;$('correctionRequest').innerHTML='';
  document.querySelector('.lead').textContent=isReadOnly()?'老師查看模式：可檢視學生作業、答案與成績。':'提交後會自動登記作業成績，不必另外傳訊息回報。';
  document.querySelector('.homework-reminder').hidden=isReadOnly();
  if(!isReadOnly())GiftedCorrectionRequest.mount($('correctionRequest'),{task,scopeKey:transport?transport.sessionUid:actor,send:learning,reload:load,beforeSubmit:()=>confirmWrite('requestCorrection'),renewImage:refreshImage});
- startAnswerRetry();
+ startSync();
  if(task.submission)await readResult();
 }
-function startAnswerRetry(){
- answerRetry?.dispose();answerRetry=null;if(isReadOnly()||!box)return;
- const originalBox=box,originalTask=task;
- answerRetry=GiftedAnswerRetry.create({
-  isPending:()=>box===originalBox&&task?.planId===originalTask.planId&&task?.segmentId===originalTask.segmentId&&!task.submission&&!conflictTask&&!!box.snapshot().pending,
-  isOnline:()=>navigator.onLine!==false,isVisible:()=>document.visibilityState!=='hidden',canSend:()=>!busy,
-  send:async()=>{busy=true;controls();$('error').textContent='';try{await flush();}catch(e){error(e);throw e;}finally{busy=false;controls();}},
-  onWaiting:state=>{const labels={offline:'目前沒有網路；答案已保留，連線恢復後會自動送出。',paused:'答案已保留，回到此頁後會自動確認送出。',waiting:'送出結果尚未確認；答案已保留，正在等待自動重試。',sending:'正在自動確認送出，請稍候。',delayed:'連線仍不穩定；答案已保留，會持續自動重試。'};
-   if(labels[state]){$('studentStatus').textContent=labels[state];$('error').textContent='';}}
+function stopSync(){sync?.dispose();sync=null;window.GiftedDraftSync?.status('');}
+function sameAnswers(a,b){return task.questions.every(q=>one(a?.[q.id])===one(b?.[q.id]));}
+function startSync(){
+ stopSync();
+ if(isReadOnly()||!box||task.submission||conflictTask||box.snapshot().pending?.action==='submit')return;
+ const original=box,current=task;
+ sync=GiftedDraftSync.create({
+  allow:()=>confirmWrite('autoDraft'),
+  report(state,e){GiftedDraftSync.status(state,conflictTask?'其他裝置已更新，請先選擇答案版本。':state==='error'?messages[e.message]:'');},
+  async save(){
+   if(isReadOnly()||current!==task||original!==box||task.submission||conflictTask)throw Error('DRAFT_CONFLICT');
+   let request=box.snapshot().pending;
+   if(!request)request=box.enqueue('draft',answers,task.revision);
+   if(request.action!=='draft')throw Error('PENDING_REQUEST_EXISTS');
+   try{
+    // 只允許草稿，避免重整或恢復連線時送出正式答案。
+    const response=await original.flush('draft');
+    if(box!==original||task!==current||response.status!=='saved')throw Error('SERVER_RECEIPT_INVALID');
+    task.revision=response.result.revision;
+    task.answers=structuredClone(request.answers);
+    if(sameAnswers(answers,task.answers))$('studentStatus').textContent='提交後才會正式登記成績。';
+    return !sameAnswers(answers,task.answers);
+   }catch(e){
+    if(['DRAFT_CONFLICT','FORMAL_ALREADY_SUBMITTED'].includes(e.message)&&box===original&&task===current){
+     const server=await student('task');
+     if(box===original&&task===current){showConflict(server);controls();}
+    }
+    throw e;
+   }
+  }
  });
- if(box.snapshot().pending)answerRetry.resume();
+ const local=box.snapshot();
+ if(local.pending?.action==='draft'||local.draft&&!sameAnswers(local.draft.answers,task.answers))sync.changed();
+}
+async function beforeLeave(){
+ if(busy)return 'busy';
+ if(conflictTask||box?.snapshot().pending?.action==='submit')return false;
+ return sync?sync.flush():true;
 }
 async function flush(){
  if(isReadOnly())throw Error('TEACHER_VIEW_READ_ONLY');
  const originalBox=box,originalTask=task;
- if(navigator.onLine===false){answerRetry?.resume();paint();return;}
+ if(navigator.onLine===false){$('studentStatus').textContent='目前離線，連線後請按重試。';paint();return;}
  let response;
  try{response=await originalBox.flush();}catch(e){
   if(box!==originalBox||task!==originalTask)return;
-  answerRetry?.failed(e);
-  if(['DRAFT_CONFLICT','FORMAL_ALREADY_SUBMITTED'].includes(e.message)){showConflict(await student('task'));return;}
+
+  if(['DRAFT_CONFLICT','FORMAL_ALREADY_SUBMITTED'].includes(e.message)){stopSync();showConflict(await student('task'));return;}
   if(!GiftedAnswerRetry.isRetryable(e)){$('studentStatus').textContent='送出需要確認；原答案已保留。';paint();throw e;}
-  paint();return;
+  $('studentStatus').textContent='提交結果尚未確認，請按重試。';paint();return;
  }
  if(box!==originalBox||task!==originalTask)return;
- if(['submitted','saved'].includes(response.status))answerRetry?.settled();
+
  if(response.status==='submitted'){
-  task.submission=response.result;task.revision=response.result.revision;
+  stopSync();task.submission=response.result;task.revision=response.result.revision;
   // 交卷後不重載 task，仍須讓更正表單取得本次正式送出的完整答案。
   task.answers=Object.fromEntries(task.questions.map(q=>{const value=answers[q.id];return [q.id,q.type==='manual'?value||'':Array.isArray(value)?[...value].sort():value?[value]:[]];}));
   showReceipt();paint();
@@ -179,20 +207,26 @@ async function flush(){
  }
 }
 
-async function saveOrSubmit(action){if(isReadOnly())throw Error('TEACHER_VIEW_READ_ONLY');if(action==='submit'&&valuesCount()<task.questions.length&&!$('blanks').checked)throw Error('還有未答題，請填完或勾選確認留白。');if(!await confirmWrite(action==='save'?'draft':'submit'))return;box.enqueue(action==='save'?'draft':'submit',answers,task.revision,$('blanks').checked);await flush();}
+async function saveOrSubmit(action){if(isReadOnly())throw Error('TEACHER_VIEW_READ_ONLY');if(action==='submit'&&valuesCount()<task.questions.length&&!$('blanks').checked)throw Error('還有未答題，請填完或勾選確認留白。');if(action==='save'&&sync){
+ if(!sync.pending())sync.changed();
+ await sync.retry();return;
+}
+if(sync&&!await sync.flush())return;
+if(!await confirmWrite(action==='save'?'draft':'submit'))return;box.enqueue(action==='save'?'draft':'submit',answers,task.revision,$('blanks').checked);await flush();}
 
 function initStudent(){for(const event of ['click','keydown','touchstart','scroll'])document.addEventListener(event,()=>{try{transport?.activity?.();}catch{}},{passive:true,capture:true});$('student').hidden=false;if(!query.get('plan')){$('login').innerHTML='<p>請從電子聯絡簿的本週作業連結進入。</p>';return;}
  document.querySelectorAll('[data-actor]').forEach(el=>el.onclick=()=>run(el,async()=>{await reserveTab();actor=el.dataset.actor;await load();}));
  $('question').onchange=e=>{questionIndex=task.questions.findIndex(q=>q.id===e.target.value);paint();};$('previous').onclick=()=>{questionIndex--;paint();};$('next').onclick=()=>{questionIndex++;paint();};
- for(const action of ['save','submit'])$(action).onclick=e=>run(e.target,()=>saveOrSubmit(action));$('retry').onclick=e=>run(e.target,async()=>{answerRetry?.reset();await flush();});
+ for(const action of ['save','submit'])$(action).onclick=e=>run(e.target,()=>saveOrSubmit(action));$('retry').onclick=e=>run(e.target,async()=>{if(box.snapshot().pending?.action==='submit'&&await confirmWrite('submit'))await flush();});
  $('reloadResult').onclick=e=>run(e.target,readResult);
  $('refreshSummary').onclick=e=>run(e.target,()=>gradeRefresh?.refresh({manual:true}));
- document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){gradeRefresh?.pause();answerRetry?.pause();}else{gradeRefresh?.resume();answerRetry?.resume();}});
- window.addEventListener('offline',()=>{gradeRefresh?.pause();answerRetry?.pause();answerRetry?.resume();});window.addEventListener('online',()=>{gradeRefresh?.resume();answerRetry?.resume();});
- window.addEventListener('focus',()=>answerRetry?.resume());
- window.addEventListener('pagehide',e=>{if(e.persisted){gradeRefresh?.pause();answerRetry?.pause();}else{gradeRefresh?.dispose();answerRetry?.dispose();}});
-window.addEventListener('pageshow',e=>{if(e.persisted){gradeRefresh?.resume();answerRetry?.resume();}});
- for(const [id,choice]of [['useServer','server'],['keepLocal','local']])$(id).onclick=e=>run(e.target,async()=>{const next=box.resolveConflict(conflictTask,choice);task=conflictTask;conflictTask=null;$('conflict').hidden=true;answers=next.draft.answers;paint();if(task.submission)await load();else $('studentStatus').textContent=choice==='server'?'已使用資料庫保存的答案。':'已保留本機答案，請再按儲存或提交。';});
+ GiftedDraftSync.connect(()=>sync);
+ window.GiftedDraftPage={beforeLeave};
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)gradeRefresh?.pause();else gradeRefresh?.resume();});
+ window.addEventListener('offline',()=>gradeRefresh?.pause());window.addEventListener('online',()=>gradeRefresh?.resume());
+ window.addEventListener('pagehide',e=>{if(e.persisted)gradeRefresh?.pause();else gradeRefresh?.dispose();});
+ window.addEventListener('pageshow',e=>{if(e.persisted)gradeRefresh?.resume();});
+ for(const [id,choice]of [['useServer','server'],['keepLocal','local']])$(id).onclick=e=>run(e.target,async()=>{const next=box.resolveConflict(conflictTask,choice);task=conflictTask;conflictTask=null;$('conflict').hidden=true;answers=next.draft.answers;startSync();paint();if(task.submission)await load();else $('studentStatus').textContent=choice==='server'?'已使用資料庫保存的答案。':'已保留本機答案，正在同步到雲端。';});
  window.addEventListener('beforeunload',e=>{try{const s=box?.snapshot();if(s?.pending||s?.draft&&!task?.submission&&task.questions.some(q=>one(s.draft.answers[q.id])!==one(task.answers[q.id]))){e.preventDefault();e.returnValue='';}}catch{e.preventDefault();e.returnValue='';}});
 }
 if(transport){initStudent();run(null,load);}

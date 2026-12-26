@@ -1,0 +1,6 @@
+#draftSync{position:sticky;top:0;z-index:4;display:flex;align-items:center;justify-content:center;gap:7px;background:#edf7f0;color:#16633b;font-size:14px;font-weight:600;line-height:1.5;padding:7px 10px;border-block:1px solid #c6e3ce;text-align:center;margin:6px 0}
+#draftSync[hidden]{display:none!important}
+#draftSync::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor;flex:none}
+#draftSync:is([data-state=waiting],[data-state=saving]){background:#eff6ff;color:#245781;border-color:#cee4fa}
+#draftSync:is([data-state=error],[data-state=retry],[data-state=paused],[data-state=offline]){background:#fff6df;color:#874208;border-color:#efd69c}
+#questions .student-question,#questionCard{scroll-margin-top:52px}
