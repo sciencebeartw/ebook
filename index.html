@@ -2707,6 +2707,8 @@ html { background: #f3faf6; } #splash-status { margin: 22px 0 0; color: #315c44;
         /* button-colors-20260916: preserve original geometry; override palette only. */
         .post-button-blue { --post-button-start: #3b82f6; --post-button-end: #2563eb; --post-button-shadow: 37,99,235; }
         .post-button-purple { --post-button-start: #a855f7; --post-button-end: #6366f1; --post-button-shadow: 168,85,247; }
+        .gifted-study-files { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+        .gifted-study-files .btn-supplement-tag { margin:0; }
         .post-button-slate { --post-button-start: #64748b; --post-button-end: #334155; --post-button-shadow: 51,65,85; }
         .post-button-orange { --post-button-start: #ea580c; --post-button-end: #c2410c; --post-button-shadow: 194,65,12; }
         .post-button-gray { --post-button-start: #6b7280; --post-button-end: #4b5563; --post-button-shadow: 75,85,99; }
@@ -11400,6 +11402,15 @@ async function sendProductionStudentReport(action,payload,send) {
             }
         }
 
+        function getDailyPostNotebook(post, className) {
+            if (BEAR_SUBJECT !== "/science" || !/^115小六資優自然週(?:六上午|日下午|日晚上)班$/.test(className)) return null;
+            var pdf = getDailyPostDisplayOptions(post).homework?.notebook;
+            if (!pdf || !Number.isInteger(pdf.lesson) || pdf.lesson < 34 || pdf.lesson > 44) return null;
+            if (!/^https:\/\/drive\.google\.com\/file\/d\/[\w-]+\/view$/.test(pdf.url) ||
+                !/^筆記單｜[^\n<>]{1,36}$/.test(pdf.label)) return null;
+            return pdf;
+        }
+
         function getDailyPostHomeworkCustomLabel(post, slotKey) {
             var homework = getDailyPostDisplayOptions(post).homework || {};
             return (homework[slotKey + "CustomLabel"] || "").toString().trim().slice(0, 24);
@@ -12419,7 +12430,8 @@ async function sendProductionStudentReport(action,payload,send) {
                 var hasRegularHomeworkTwo = homeworkItems.some(function(item) { return item.key === "hw2"; });
                 var postSourceClassName = getStudentActionPostSourceClassName(post, gData && gData.className);
                 var fillGridPdfUrl = getDailyPostFillGridPdfUrl(post, postSourceClassName);
-                if (fillGridPdfUrl || (holidayHtml && !hasRegularHomeworkTwo)) {
+                var notebook = typeof getDailyPostNotebook === 'function' && getDailyPostNotebook(post, postSourceClassName);
+                if (fillGridPdfUrl || notebook || (holidayHtml && !hasRegularHomeworkTwo)) {
                     homeworkItems.forEach(function(item) { if (item.key === "hw1") item.label = "今日作業一"; });
                 }
                 function getPostExamTypes(text) {
@@ -12637,13 +12649,16 @@ async function sendProductionStudentReport(action,payload,send) {
                 }
                 var libraryButtons = window.GiftedLibraryEbook?.buttons(post, postSourceClassName, isDashboardDraftPreviewMode, ebookGodSessionInfo && !isStudentPreviewMode ? "" : gData?.studentName) || "";
                 var fillGridField = null;
-                if (fillGridPdfUrl) {
+                if (fillGridPdfUrl || notebook) {
                     var fillGridLabel = getDailyPostHomeworkCustomLabel(post, "fillGrid") || "課本填格格";
-                    var fillGridHref = escapeHtmlAttr(decodeBasicHtmlEntities(fillGridPdfUrl));
+                    var fillGridHref = fillGridPdfUrl && escapeHtmlAttr(decodeBasicHtmlEntities(fillGridPdfUrl));
                     fillGridField = {
                         label: "今日作業二",
                         fillGrid: true,
-                        extra: `<a href="${fillGridHref}" target="_blank" rel="noopener noreferrer" class="btn-supplement-tag post-button-slate">${SVG.clip}${escapeHtml(fillGridLabel)}</a>`
+                        extra: '<div class="gifted-study-files">' +
+                            (fillGridHref ? '<a href="' + fillGridHref + '" target="_blank" rel="noopener noreferrer" class="btn-supplement-tag post-button-slate">' + SVG.clip + escapeHtml(fillGridLabel) + '</a>' : '') +
+                            (notebook ? '<a href="' + escapeHtmlAttr(notebook.url) + '" target="_blank" rel="noopener noreferrer" class="btn-supplement-tag post-button-slate">' + SVG.clip + escapeHtml(notebook.label) + '</a>' : '') +
+                            '</div>'
                     };
                 }
                 var fields = [{ label: "今日課程進度", val: post.progress }].concat(buildPostQuizFields(post));
