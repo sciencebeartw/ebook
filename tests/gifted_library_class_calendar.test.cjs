@@ -14,7 +14,9 @@ function fixture(className,date,reviewDate,options={}){
  const auth={currentUser:{uid:'demo',getIdToken:async()=>'fixture'},onAuthStateChanged:()=>()=>{}},location=new URL('https://example.invalid/ebook/'+(options.query||''));
  const config={window:{}};vm.runInNewContext(fs.readFileSync(require.resolve('../gifted_library_policy.js'),'utf8'),config);
  const policy=config.window.GIFTED_LIBRARY_POLICY;
- const root={GIFTED_LIBRARY_POLICY:policy,sendFeedback:onFeedback},calls=[];
+ const root={scrollTo(){},GIFTED_LIBRARY_POLICY:policy,sendFeedback:onFeedback},calls=[];
+ let scores;
+ if(options.recent)root.GiftedRecentScores={reset(api){scores=api;},syncCalendar(){}};
  const {webcrypto:crypto}=require('node:crypto');
  vm.runInNewContext(code,{window:root,document,Date,URL,URLSearchParams,location,crypto,TextEncoder,performance:{now:()=>0},AbortController,clearTimeout(){},setTimeout(){},fetch:async(url,requestOptions)=>{
   calls.push(JSON.parse(requestOptions.body).action);
@@ -40,7 +42,7 @@ function fixture(className,date,reviewDate,options={}){
   if(tag==='iframe')lastFrame=node;
   return node;
  };
- return {api,calls,slots,transferred,welcome,opened,sent,openMock,visible:()=>slots.filter(s=>s.innerHTML).map(s=>s.dataset.glDate)};
+ return {api,calls,get scores(){return scores;},get frame(){return lastFrame;},slots,transferred,welcome,opened,sent,openMock,visible:()=>slots.filter(s=>s.innerHTML).map(s=>s.dataset.glDate)};
 }
 for(const [day,classDate] of [['週六上午','2026-11-21'],['週日下午','2026-11-22']]){
  test(day+'的一般學生依伺服器日期開放，只使用自己班的聯絡簿',async()=>{
@@ -134,4 +136,37 @@ test('模擬誤填更正送回本班已發布的模擬入口日期',async()=>{
  await assert.rejects(early.openMock(early.slots[2]).requestTeacherReview(
   {chapterId,revision,questionId,slot,message,kind:'paperCorrection'}),/聯絡簿日期暫時無法確認/);
  assert.equal(early.sent.length,0);
+});
+
+test('近期成績僅在點選題本時讀取清單，已交卷直達原卷且登出後不可重開',async()=>{
+ const f=fixture('115小六資優自然週六上午班','2026-11-21','2026-11-21',{recent:true});
+ await new Promise(setImmediate);
+ assert.deepEqual(f.calls,['entryCalendar']);
+ const scores=f.scores;
+ assert.equal(scores.visible({kind:'review',id:'grb-chapter-05'}),true);
+ assert.equal(scores.visible({kind:'review',id:'grb-chapter-06'}),false);
+ assert.equal(scores.visible({kind:'mock'}),true);
+ await scores.list();
+ assert.deepEqual(f.calls,['entryCalendar','list']);
+ for(const id of ['grb-chapter-05','grb-mock-12']){
+  assert.ok(scores.open(id,{}));
+  const url=new URL(f.frame.src);
+  assert.equal(url.searchParams.get('target'),id);
+  assert.equal(url.searchParams.get('via'),'recent');
+  f.api.close();
+ }
+ f.api.close(true);
+ assert.equal(f.scores,undefined);
+ assert.equal(scores.open('grb-mock-12',{}),false);
+ await assert.rejects(scores.list(),/LOGIN_REQUIRED/);
+});
+test('近期成績不提前列出預約貼文的未作答項目，已交零分及有收據項目可查',async()=>{
+ const f=fixture('115小六資優自然週日晚上班','2026-11-22','2026-11-22',{recent:true,time:'17:59:00',view:true});
+ await new Promise(setImmediate);
+ for(const kind of ['review','mock']){
+  const item={kind,id:kind==='review'?'grb-chapter-05':'grb-mock-1'};
+  assert.equal(f.scores.visible(item),false);
+  assert.equal(f.scores.visible({...item,progress:{score:0}}),true);
+  assert.equal(f.scores.visible({...item,receipt:{submittedAt:123}}),true);
+ }
 });

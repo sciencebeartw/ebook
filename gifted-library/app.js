@@ -1,7 +1,8 @@
 (function(){'use strict';
  const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const inputs=window.GiftedLibraryAnswerInputs;
- const target=new URLSearchParams(location.search).get('target'),mock=target==='mock';
+ const params=new URLSearchParams(location.search),target=params.get('target');
+ const recent=params.get('via')==='recent',mock=target==='mock'||(recent&&/^grb-mock-\d{1,2}$/.test(target));
  let transport,content=null,busy=false,changed=false,epoch=0,pending=null;
  let renderedEpoch,mediaQueue;
  function refreshImage(image){
@@ -226,16 +227,29 @@
   catch(error){if(error.message!=='SERVER_OWNED_FIELD')throw error;return transport.request({action:'task',chapterId});}
  }
  async function load(chapterId){clearRetry();showReceipt(null);const mine=++epoch;busy=true;if(content)stash();pending=null;$('status').textContent='正在載入題目…';controls();
-  try{const next=await loadTask(chapterId);if(mine!==epoch)return;content=next;changed=false;BearStudentMedia.reset();$('title').textContent=mock?'模擬試題':'複習題本';$('list').hidden=true;$('paper').hidden=false;$('rounds').hidden=!mock;$('summary').textContent=next.label+' · '+next.questionCount+' 題';$('result').textContent='';$('questionResults').hidden=true;$('resultGrid').replaceChildren();$('blanks').checked=false;$('actions').hidden=next.status==='submitted';
+  try{const next=await loadTask(chapterId);if(mine!==epoch)return;
+   if(recent&&(next.status!=='submitted'||next.chapterId!==chapterId)){
+    $('paper').hidden=true;$('title').textContent='交卷紀錄待核對';
+    $('status').textContent='請先返回近期成績重新查看，不用重寫。';return;
+   }
+   content=next;changed=false;BearStudentMedia.reset();$('title').textContent=mock?'模擬試題':'複習題本';$('list').hidden=true;$('paper').hidden=false;$('rounds').hidden=!mock||recent;$('summary').textContent=next.label+' · '+next.questionCount+' 題';$('result').textContent='';$('questionResults').hidden=true;$('resultGrid').replaceChildren();$('blanks').checked=false;$('actions').hidden=next.status==='submitted';
    renderedEpoch=mine;
    $('questions').innerHTML=next.questions.map(q=>'<article class="student-question" tabindex="-1" data-id="'+esc(q.id)+'">'+GiftedTypedQuestion.question(q)+(q.type==='manual'?inputs.fields(q):'')+'<div class="question-result" hidden></div></article>').join('');
    let answers=next.answers||{},notice='先作答，送出後即可核對答案。';
    try{const saved=JSON.parse(localStorage.getItem(key())||'null');if(saved&&saved.revision===next.revision&&saved.draftRevision===next.draftRevision&&next.status!=='submitted'){answers=saved.answers;pending=saved.pending||null;changed=true;notice=pending?'上次送出結果尚待確認，請按原按鈕重試。':'已恢復此裝置尚未送出的答案。';}}catch{}
    setAnswers(answers);$('status').textContent=notice;BearStudentMedia.observe($('questions'));
-   if(next.status==='submitted'){showResult(next.result);showReceipt(next.receipt);try{localStorage.removeItem(key());}catch{}$('status').textContent='已收到作答紀錄。';}
+   if(next.status==='submitted'){
+    if(recent){
+     $('receipt').before($('result'));
+     $('questions').before($('questionResults'));
+     $('questionResults').querySelector('p').textContent='點題號查看原題與解答，紅底是需要訂正的答案。';
+     $('questions').before($('reload'));
+     $('summary').textContent=next.label.replace(/^(第[^章]+章)\s*[-－]\s*/,'$1 ')+' · '+next.questionCount+' 題';
+    }
+    showResult(next.result);showReceipt(next.receipt);try{localStorage.removeItem(key());}catch{}$('status').textContent='已收到作答紀錄。';}
   }catch(e){if(mine===epoch)readFailed(e,()=>load(chapterId));}finally{if(mine===epoch){busy=false;controls();}}
  }
- async function write(action){if(busy||!content||transport.readOnly||content.status==='submitted')return;
+ async function write(action){if(recent||busy||!content||transport.readOnly||content.status==='submitted')return;
   busy=true;controls();
   try{
    if(!pending){if(!await transport.confirmWrite(action))return;pending={action,chapterId:content.chapterId,revision:content.revision,expectedRevision:content.draftRevision,requestId:crypto.randomUUID(),answers:collect(),confirmBlanks:$('blanks').checked};stash();}
@@ -262,5 +276,13 @@
  }
  $('questions').addEventListener('input',event=>{if(content?.status==='submitted'||!inputs.acceptEdit(event.target))return;changed=true;stash();});$('save').onclick=()=>write('draft');$('submit').onclick=()=>write('submit');$('reload').onclick=()=>content&&load(content.chapterId);$('rounds').onclick=()=>{stash();list();};BearStudentMedia.bind($('questions'),refreshImage);
  window.GiftedLibraryPage={dirty:()=>changed};
- try{if(parent===window)throw Error('LOGIN_REQUIRED');transport=parent.GiftedLibraryEbook.getTransport(window);parent.GiftedLibraryEbook.pageReady?.(window);$('name').textContent=transport.studentName;mock?list():/^grb-chapter-\d{2}$/.test(target||'')?load(target):($('status').textContent='請從聯絡簿的教材按鈕進入。');}catch(e){$('status').textContent=message(e);}
+ try{
+  if(parent===window)throw Error('LOGIN_REQUIRED');
+  transport=parent.GiftedLibraryEbook.getTransport(window);
+  parent.GiftedLibraryEbook.pageReady?.(window);
+  $('name').textContent=transport.studentName;
+  if(target==='mock'&&!recent)list();
+  else if(/^grb-chapter-\d{2}$/.test(target||'')||(recent&&/^grb-mock-\d{1,2}$/.test(target||'')))load(target);
+  else $('status').textContent='請從聯絡簿的教材按鈕進入。';
+ }catch(e){$('status').textContent=message(e);}
 })();

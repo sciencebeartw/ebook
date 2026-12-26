@@ -6,12 +6,36 @@
  let boundaryTimer=null,frameTimer=null,frameStatus=null;
  const pilotRoot=()=>document.getElementById('giftedLibraryPilotEntry');
  function clearPilot(){const entry=pilotRoot();if(entry){entry.hidden=true;entry.replaceChildren();}}
- function close(clear=false){clearTimeout(frameTimer);frameStatus=null;generation++;unsubscribe?.();unsubscribe=null;frame?.remove();overlay?.remove();frame=overlay=null;document.documentElement.classList.remove('gl-open');document.body.style.removeProperty('--gl-scroll');if(opener){root.scrollTo(0,scrollY);if(opener.isConnected)opener.focus({preventScroll:true});opener=null;}if(clear){clearTimeout(boundaryTimer);session=null;clearPilot();refreshPostSlots();}}
+ function close(clear=false){clearTimeout(frameTimer);frameStatus=null;generation++;unsubscribe?.();unsubscribe=null;frame?.remove();overlay?.remove();frame=overlay=null;document.documentElement.classList.remove('gl-open');document.body.style.removeProperty('--gl-scroll');if(opener){root.scrollTo(0,scrollY);if(opener.isConnected)opener.focus({preventScroll:true});opener=null;}if(clear){session?.stopScoreAuth?.();root.GiftedRecentScores?.reset();clearTimeout(boundaryTimer);session=null;clearPilot();refreshPostSlots();}}
  function ready(context){close(true);const user=context.auth?.currentUser;const teacherView=context.teacherView===true&&['god_session','student_preview'].includes(context.mode);if(!user||context.preview||(!teacherView&&(context.result?.isAdmin||['admin_view','god_session','student_preview'].includes(context.mode))))return;
   if(!policy.classIds.includes(context.result.className))return;
   session={auth:context.auth,uid:user.uid,className:context.result.className,name:context.result.studentName||'',readOnly:teacherView&&context.mode==='god_session',studentPreview:context.mode==='student_preview'};
   session.useCalendar=!teacherView || session.studentPreview;
   if(session.useCalendar)fetchCalendar(session);
+  if(session.useCalendar&&root.GiftedRecentScores){
+   const owner=session;
+   const current=()=>owner===session&&owner.auth.currentUser?.uid===owner.uid;
+   owner.stopScoreAuth=owner.auth.onAuthStateChanged(user=>{
+    if(owner===session&&user?.uid!==owner.uid)close(true);
+   });
+   root.GiftedRecentScores.reset({
+    list:()=>request(owner,{action:'list'},current),
+    date:id=>owner.calendar?.reviews.find(r=>r.chapterId===id)?.date||'',
+    // 既有回執依服務端核准的單生清單；未作答項目沿用同班貼文的開放時間。
+    visible:entry=>{
+     if(!current())return false;
+     if(entry.progress||entry.receipt)return true;
+     const calendar=owner.calendar;
+     if(!calendar)return false;
+     const now=serverTime(calendar);
+     return Array.from(document.querySelectorAll('.gl-calendar-post')).some(({dataset:d})=>
+      d.glClass===owner.className&&Number(d.glPublishAt??opening(d.glDate))<=now&&
+      (entry.kind==='mock'?mockPostIsOpen(d.glDate,calendar.mockOpensAt,now):
+       calendar.reviews.some(r=>r.chapterId===entry.id&&r.date===d.glDate)));
+    },
+    open:(id,button)=>current()&&open(id,button,true)
+   });
+  }
   const target=new URLSearchParams(location.search).get('giftedLibrary');
   if(target==='mock'||/^grb-chapter-\d{2}$/.test(target||'')){
    if(session.useCalendar)session.requestedTarget=target;
@@ -75,6 +99,7 @@
   }
   if(valid){
    refreshTopEntry(c,now,!!session.requestedTarget && !canOpenRequested);
+   root.GiftedRecentScores?.syncCalendar();
    const own=session;
    clearTimeout(boundaryTimer);
    const boundary=Math.min(...[next,Date.parse(c.mockOpensAt),c.earlyAccess?.expiresAt].filter(t=>Number.isFinite(t)&&t>now));
@@ -132,11 +157,12 @@
    return result;
   }finally{clearTimeout(timer);}
  }
- function open(target,trigger){const saved=session;if(!saved||saved.auth.currentUser?.uid!==saved.uid)return false;
+ function open(target,trigger,scoreView=false){const saved=session;if(!saved||saved.auth.currentUser?.uid!==saved.uid)return false;
   saved.requestedTarget=null;close();session=saved;opener=trigger||document.activeElement;scrollY=root.scrollY||0;document.body.style.setProperty('--gl-scroll',-scrollY+'px');document.documentElement.classList.add('gl-open');
-  overlay=document.createElement('section');overlay.className='gl-overlay';overlay.setAttribute('aria-label',target==='mock'?'模擬試題':'複習題本');
-  const back=document.createElement('button');back.type='button';back.textContent='返回聯絡簿';back.onclick=async()=>{if(frame?.contentWindow?.GiftedLibraryPage?.dirty()){if(!await root.swalConfirm('返回聯絡簿','尚未送出的答案已保留在此裝置，下次可繼續填寫。'))return;}close();};
-  frame=document.createElement('iframe');frame.title=target==='mock'?'模擬試題':'複習題本';const url=new URL('gifted-library/index.html',location.href);url.searchParams.set('target',target);url.searchParams.set('v','20261226-submit-dialog');overlay.append(back,frame);document.body.append(overlay);
+  const isMock=target==='mock'||target.startsWith('grb-mock-');
+  overlay=document.createElement('section');overlay.className='gl-overlay';overlay.setAttribute('aria-label',isMock?'模擬試題':'複習題本');
+  const back=document.createElement('button');back.type='button';back.textContent=scoreView?'‹ 返回近期成績':'返回聯絡簿';back.onclick=async()=>{if(frame?.contentWindow?.GiftedLibraryPage?.dirty()){if(!await root.swalConfirm('返回聯絡簿','尚未送出的答案已保留在此裝置，下次可繼續填寫。'))return;}close();};
+  frame=document.createElement('iframe');frame.title=isMock?'模擬試題':'複習題本';const url=new URL('gifted-library/index.html',location.href);url.searchParams.set('target',target);if(scoreView)url.searchParams.set('via','recent');url.searchParams.set('v','20261226-recent-scores');overlay.append(back,frame);document.body.append(overlay);
   if(saved.useCalendar)watchFrame(frame,url);
   frame.src=url.href;back.focus();unsubscribe=saved.auth.onAuthStateChanged(u=>{if(u?.uid!==saved.uid)close(true);});return true;
  }
@@ -177,7 +203,12 @@
   return {sessionUid:own.uid,studentName:own.name,readOnly:own.readOnly,get retryInitialLoad(){return own.useCalendar;},
    async request(body){
     if(own.readOnly&&['draft','submit','reviewFill'].includes(body.action))throw Error('TEACHER_VIEW_READ_ONLY');
-    return request(own,body,()=>epoch===generation&&session===own&&own.auth.currentUser?.uid===own.uid);
+    const result=await request(own,body,()=>epoch===generation&&session===own&&own.auth.currentUser?.uid===own.uid);
+    if(body.action==='submit'&&result.status==='submitted')root.GiftedRecentScores?.refresh();
+    if((body.action==='task'&&result.status==='submitted')||body.action==='reviewFill'){
+     root.GiftedRecentScores?.updateScore(body.chapterId,result.result||result.score);
+    }
+    return result;
    },
    async requestTeacherReview({chapterId,revision,questionId,slot,message,kind}){
     valid();
